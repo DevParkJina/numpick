@@ -203,6 +203,9 @@
           </div>
         </div>
         <div style="flex:1;"></div>
+        <button onclick="document.getElementById('sales-add-file').click()" title="새 주문내역 파일을 지금 데이터에 합칩니다 (같은 주문번호는 새 파일로 교체)" style="background:white; color:#4f46e5; border:1px solid #c7d2fe; border-radius:8px; padding:6px 14px; font-size:12px; font-weight:600; cursor:pointer;">+ 파일 추가</button>
+        <input type="file" id="sales-add-file" accept=".xlsx,.xls" multiple style="display:none" onchange="addSalesFiles(this.files); this.value='';">
+        <span id="sales-data-info" style="font-size:12px; color:#94a3b8;"></span>
         <button onclick="exportSalesExcel()" style="background:#475569; color:white; border:none; border-radius:8px; padding:6px 14px; font-size:12px; font-weight:500; cursor:pointer;">엑셀저장</button>
         <button id="lock-btn-sales" class="lock-btn" onclick="toggleLock('sales')">🔓 편집</button>
         <button onclick="resetSales()" style="font-size:12px; color:#94a3b8; background:none; border:none; cursor:pointer; font-weight:400;">초기화</button>
@@ -1694,20 +1697,59 @@ async function _handleSalesFile(ev) {
   const file = ev.target.files[0]; if (!file) return;
   try {
     salesData = await parseExcel(file);
-    let minD = null, maxD = null;
-    salesData.forEach(r => {
-      const d = toDate(col(r, '주문일시'));
-      if (!d) return;
-      if (!minD || d < minD) minD = d;
-      if (!maxD || d > maxD) maxD = d;
-    });
-    _pfSetAll('date-from', 'date-to', minD ? fmtDate(minD) : '', maxD ? fmtDate(maxD) : '');
-    document.getElementById('sales-upload-wrap').style.display = 'none';
-    document.getElementById('sales-controls').style.display = 'block';
-    document.getElementById('sales-kpis').style.display = 'grid';
+    _salesShowLoaded();
     autoSaveIfLocked('sales');
     renderSalesDashboard();
   } catch(e) { alert('파일 읽기 오류: ' + e.message); }
+}
+
+// 주문내역 파일 추가 — 지금 데이터에 합치기. 같은 주문번호가 있으면 새 파일 행으로 교체(상태 변경 반영),
+// 합친 결과는 바로 브라우저(IndexedDB)에 저장하고 잠금 → 다음에 열어도 그대로 남아 계속 추가 가능
+function addSalesFiles(files) {
+  files = [...(files || [])].filter(f => /\.xlsx?$/i.test(f.name));
+  if (!files.length) return;
+  return _withLoading('주문내역 추가하는 중…', () => _addSalesFiles(files));
+}
+async function _addSalesFiles(files) {
+  try {
+    let incoming = [];
+    for (const f of files) incoming = incoming.concat(await parseExcel(f));
+    const ono = r => String(col(r, '주문번호') || '').trim();
+    const newIds = new Set(incoming.map(ono).filter(Boolean));
+    const before = salesData.length;
+    const kept = salesData.filter(r => !newIds.has(ono(r)));
+    const replacedOrders = new Set(salesData.map(ono).filter(id => newIds.has(id))).size;
+    // 주문번호 없는 행은 내용이 완전히 같으면 중복으로 보고 뺌
+    const seen = new Set(kept.filter(r => !ono(r)).map(r => JSON.stringify(r)));
+    const add = incoming.filter(r => {
+      if (ono(r)) return true;
+      const k = JSON.stringify(r); if (seen.has(k)) return false; seen.add(k); return true;
+    });
+    salesData = kept.concat(add);
+    _salesShowLoaded();
+    await saveToStorage('sales');
+    localStorage.setItem(_SK.sales.lock, '1');
+    updateLockBtn('sales', true);
+    renderSalesDashboard();
+    const newOrders = newIds.size - replacedOrders;
+    _regToast(`파일 ${files.length}개 추가 · 새 주문 ${newOrders.toLocaleString()}건` + (replacedOrders ? ` · 기존 ${replacedOrders.toLocaleString()}건 갱신` : '') + ` (총 ${salesData.length.toLocaleString()}행, 이전 ${before.toLocaleString()}행)`);
+  } catch(e) { alert('파일 읽기 오류: ' + e.message); }
+}
+// 데이터 불러온 뒤 공통: 기간 = 전체 범위, 화면 전환, 보유 기간 표시
+function _salesShowLoaded() {
+  let minD = null, maxD = null;
+  salesData.forEach(r => {
+    const d = toDate(col(r, '주문일시'));
+    if (!d) return;
+    if (!minD || d < minD) minD = d;
+    if (!maxD || d > maxD) maxD = d;
+  });
+  _pfSetAll('date-from', 'date-to', minD ? fmtDate(minD) : '', maxD ? fmtDate(maxD) : '');
+  document.getElementById('sales-upload-wrap').style.display = 'none';
+  document.getElementById('sales-controls').style.display = 'block';
+  document.getElementById('sales-kpis').style.display = 'grid';
+  const info = document.getElementById('sales-data-info');
+  if (info) info.textContent = minD ? `보유 ${fmtDate(minD)} ~ ${fmtDate(maxD)} · ${salesData.length.toLocaleString()}행` : '';
 }
 
 async function resetSales() {
@@ -1986,17 +2028,7 @@ async function loadFromStorage() {
       const data = await loadDB('sales');
       if (data && data.length) {
         salesData = data;
-        let minD = null, maxD = null;
-        salesData.forEach(r => {
-          const d = toDate(col(r,'주문일시'));
-          if (!d) return;
-          if (!minD || d < minD) minD = d;
-          if (!maxD || d > maxD) maxD = d;
-        });
-        _pfSetAll('date-from', 'date-to', minD ? fmtDate(minD) : '', maxD ? fmtDate(maxD) : '');
-        document.getElementById('sales-upload-wrap').style.display = 'none';
-        document.getElementById('sales-controls').style.display = 'block';
-        document.getElementById('sales-kpis').style.display = 'grid';
+        _salesShowLoaded();
         updateLockBtn('sales', true);
         renderSalesDashboard();
       }
@@ -3667,6 +3699,11 @@ function setupDrop(areaId, handler) {
   });
 }
 setupDrop('sales-upload-area',    handleSalesFile);
+(() => { // 데이터 보는 중엔 위 조회 카드에 파일을 끌어다 놓으면 추가
+  const el = document.getElementById('sales-controls'); if (!el) return;
+  el.addEventListener('dragover', e => e.preventDefault());
+  el.addEventListener('drop', e => { e.preventDefault(); addSalesFiles(e.dataTransfer.files); });
+})();
 setupDrop('products-upload-area', handleProductsFile);
 setupDrop('media-upload-area',      handleMediaFile);
 setupDrop('media-chan-upload-area', handleMediaChanFile);
@@ -6986,13 +7023,30 @@ function _mdReadRateSheet(wb) {
     const at = (...names) => head.findIndex(v => names.includes(v));
     const ib = at('브랜드', '브랜드명'), ir = at('브랜드할인율'), ifr = at('프론트할인율'),
       io = at('운영대행', '운영대행수수료', '운영대행수수료율'), ip = at('PG', 'PG수수료', 'PG수수료율'), id = at('적용시작일', '시작일');
+    // 표가 옆으로 따로 있을 수 있음 (예: 브랜드명|브랜드할인율 · 브랜드명|프론트할인율, 브랜드 순서도 다름)
+    // → 각 값 칸은 바로 왼쪽에 있는 브랜드 칸 기준으로 브랜드 이름을 맞춰서 읽음
+    const bcols = head.map((v, i) => (v === '브랜드' || v === '브랜드명') ? i : -1).filter(i => i >= 0);
+    const owner = c => bcols.filter(b => b < c).pop() ?? ib;
+    const pick = (c, conv) => {
+      const m = new Map(); if (c < 0) return m;
+      const bc = owner(c);
+      aoa.slice(h + 1).forEach(row => {
+        const b = String(row[bc] || '').trim();
+        if (b && row[c] !== '' && row[c] != null && !m.has(b)) m.set(b, conv(row[c]));
+      });
+      return m;
+    };
+    const fr = pick(ifr, _mdPct), op = pick(io, _mdPct), pgm = pick(ip, _mdPct), fd = pick(id, _mdDate);
+    const sameTable = owner(ifr) === owner(ir); // 한 표에 다 있으면 예전처럼 줄 단위 (같은 브랜드 날짜별 여러 줄)
     const rows = [];
     aoa.slice(h + 1).forEach(row => {
-      const brand = String(row[ib] || '').trim();
+      const brand = String(row[owner(ir)] || '').trim();
       if (!brand || row[ir] === '' || row[ir] == null) return;
-      rows.push({ brand, rate: _mdPct(row[ir]), front: _mdPct(row[ifr]),
+      if (sameTable) rows.push({ brand, rate: _mdPct(row[ir]), front: _mdPct(row[ifr]),
         ops: io >= 0 && row[io] !== '' ? _mdPct(row[io]) : null, pg: ip >= 0 && row[ip] !== '' ? _mdPct(row[ip]) : null,
         from: id >= 0 ? _mdDate(row[id]) : '' });
+      else rows.push({ brand, rate: _mdPct(row[ir]), front: fr.get(brand) ?? 0,
+        ops: op.get(brand) ?? null, pg: pgm.get(brand) ?? null, from: fd.get(brand) || '' });
     });
     if (rows.length) return { sheet: sn, rows };
   }
@@ -7141,12 +7195,13 @@ function _mdCompute(month) {
     }
     if (rate == null || !fc) { st.noRate.set(brand, (st.noRate.get(brand) || 0) + 1); return; }
     st.fees.add(fc);
-    const front = deal === list * _mdNum(col(r, '수량')) ? 0 : fc.front; // 정상가 그대로 결제(할인분을 취소로 돌려준 것 포함) → 고객할인 칸은 0
+    const listPaid = deal === list * _mdNum(col(r, '수량')); // 정상가 그대로 결제했는지 (할인분을 취소로 돌려준 것 포함)
+    const front = listPaid ? 0 : fc.front; // 정상가 결제 → 고객할인 칸은 0
     const feeRate = rate - fc.ops - fc.pg - front;
     const fee = sales * feeRate / 100;
     const b = brands.get(brand) || { brand, rates: new Set(), cnt: 0, qty: 0, sales: 0, fee: 0 };
     b.rates.add(rate); b.cnt++; b.qty += qty; b.sales += sales; b.fee += fee; brands.set(brand, b);
-    lines.push({ r, brand, list, qty, sales, rate, paid: deal - cancel, ops: fc.ops, pg: fc.pg, front, feeRate, fee });
+    lines.push({ r, brand, list, qty, sales, rate, paid: deal - cancel, listPaid, ops: fc.ops, pg: fc.pg, front, feeRate, fee });
   });
   return { cfg, st, brands: [...brands.values()].sort((a, b) => b.fee - a.fee), lines };
 }
@@ -7213,7 +7268,7 @@ function mdExport() {
   const p = v => Math.round(v * 1e6) / 1e6;
   const s1 = [['주문번호', '브랜드', '상품명', '정상가', '수량', '매출액(정상가)', '브랜드할인율', '고객결제액', '정상가결제확인', '운영대행수수료', 'PG수수료', '프론트할인율', '판매수수료율', '판매수수료액', '주문일시', '발송일시', '주문상태'],
     ...lines.map(l => [String(col(l.r, '주문번호') || ''), l.brand, String(col(l.r, '상품명') || ''), l.list, l.qty, l.sales, p(l.rate / 100), l.paid,
-      l.front ? 'FALSE' : 'TRUE', p(l.ops / 100), p(l.pg / 100), p(l.front / 100), p(l.feeRate / 100), Math.round(l.fee * 100) / 100, // 행은 반올림 안 함 (합계와 맞추려고)
+      l.listPaid ? 'TRUE' : 'FALSE', p(l.ops / 100), p(l.pg / 100), p(l.front / 100), p(l.feeRate / 100), Math.round(l.fee * 100) / 100, // 행은 반올림 안 함 (합계와 맞추려고)
       _stDateText(col(l.r, '주문일')), _stDateText(col(l.r, '발송일')), _mdNum(col(l.r, '취소금액')) ? '부분취소' : '완료'])];
   const fee = lines.reduce((a, l) => a + l.fee, 0);
   s1.push([], ['', '', '', '', '', '', '', '', '', '', '', '', '합계', Math.round(fee)], ['', '', '', '', '', '', '', '', '', '', '', '', 'VAT 포함', Math.round(fee * 1.1)]);

@@ -6578,8 +6578,8 @@ function _stAutoFix(key) {
     if (!id || isRet(s) || retIds.has(id) || _stFix[id]) return;
     const r = pins.get(id);
     if (!r || !_stIsUsed(r)) return;
-    const sm = _stYm(col(s, '교환일자')), pm = _stMonth(col(r, '사용일'));
-    const st = _stTime(col(s, '교환일자')), pt = _stTime(col(r, '사용일'));
+    const sm = _stYm(_stExDate(s)), pm = _stMonth(col(r, '사용일'));
+    const st = _stTime(_stExDate(s)), pt = _stTime(col(r, '사용일'));
     if (!sm || !pm || sm === pm || st == null || pt == null || st >= pt) return;
     if (!_stIsAmountGoods(col(r, '상품명') || col(s, '상품명'))) return;
     _stFix[id] = sm + '|a'; n++;
@@ -6595,7 +6595,7 @@ function stFixConfirm(key) {
   if (!box || !stmt || !_stPins) return;
   const ids = [...new Set(box.value.split(/[\s,;]+/).map(v => v.replace(/^'/, '').trim()).filter(Boolean))];
   if (!ids.length) return _regToast('TR_ID를 붙여 넣어 주세요', 1);
-  const inStmt = new Set(stmt.rows.filter(s => _stYm(col(s, '교환일자')) === month && !/반품/.test(String(col(s, '핀상태') || '')))
+  const inStmt = new Set(stmt.rows.filter(s => _stYm(_stExDate(s)) === month && !/반품/.test(String(col(s, '핀상태') || '')))
     .map(s => String(col(s, 'TR_ID') || '').replace(/^'/, '').trim()));
   const pinIds = new Set(_stPins.map(_stTrxOf).filter(Boolean));
   let ok = 0, notStmt = 0, noPin = 0;
@@ -6680,7 +6680,7 @@ function _stSetStmt(key, rows, name) {
   if (!['교환일자', '정산대상금액', '상품코드'].every(k => keys.includes(k)))
     return void _regToast(`${name} — 공급사 정산서 양식이 아니에요. KT는 거래요약(핀그룹) CSV, 미스틱은 정산내역서 엑셀이에요`, 1);
   _stStmts[key] = { rows, name };
-  const months = [...new Set(rows.map(r => _stYm(col(r, '교환일자'))).filter(Boolean))];
+  const months = [...new Set(rows.map(r => _stYm(_stExDate(r))).filter(Boolean))];
   return months.length === 1 ? months[0] : null;
 }
 // 올린 파일 현황: 발송내역(필수) · KT / 미스틱 정산서(선택)
@@ -6824,6 +6824,11 @@ function stRender(resetMonth) {
 // ════════════════════════════════════════════════════
 // 공급사별 정산서: { KT: { rows, name }, 미스틱: { rows, name } } — 올린 파일을 보고 공급사 자동 구분, 다른 공급사 것은 그대로 둠
 const _stStmts = {};
+// 정산서 사용일: 교환일자. 비어 있으면('-') 변경일자 — KT 9월 정산서의 이마트 금액권(정산방식 교환당)은 교환일자 없이 변경일자만 있음
+function _stExDate(r) {
+  const v = col(r, '교환일자');
+  return _stDigits(v).length >= 6 ? v : col(r, '변경일자');
+}
 function _stDigits(v) { return String(v == null ? '' : v).replace(/\D/g, ''); }
 function _stYm(v) { const d = _stDigits(v); return d.length >= 6 ? d.slice(0, 4) + '-' + d.slice(4, 6) : ''; }
 function _stTime(v) {
@@ -6859,7 +6864,7 @@ function _stRecon(month, key) {
   });
   const sup = _stSupRows.map(r => ({
     r, amt: _parsePrice(col(r, '정산대상금액')),
-    t: _stTime(col(r, '교환일자')), m: _stYm(col(r, '교환일자')), send: _stYm(col(r, '발송일자')),
+    t: _stTime(_stExDate(r)), m: _stYm(_stExDate(r)), send: _stYm(col(r, '발송일자')),
     ret: /반품/.test(String(col(r, '핀상태') || '')),
     phone: String(col(r, '수신자번호') || '').trim(),
     code: String(col(r, '상품코드') || '').replace(/^'/, '').trim(),
@@ -7020,7 +7025,7 @@ async function stReconExport(key) {
       tot += df;
       const r = ws.addRow([side(df), df,
         s ? s.trx : '', sr ? String(col(sr, '주문번호') || '').replace(/^'/, '') : '', s ? s.code : '', String((sr && col(sr, '상품명')) || (or && col(or, '상품명')) || ''),
-        s ? s.phone : '', sr ? dt(col(sr, '발송일자')) : '', sr ? dt(col(sr, '교환일자')) : '', s ? N(so) : null,
+        s ? s.phone : '', sr ? dt(col(sr, '발송일자')) : '', sr ? dt(_stExDate(sr)) : '', s ? N(so) : null,
         or ? String(col(or, '공급사거래번호') || '') : '', or ? String(col(or, '거래번호') || '') : '', or ? String(col(or, '주문번호') || '') : '', or ? String(col(or, '수신번호') || '') : '', or ? String(col(or, '상품코드') || '') : '', or ? dt(col(or, '사용일')) : '', o && !other ? N(ou) : null]); // 사용한 달이 다름: 늄픽은 다른 달 정산이라 이 달 금액 칸은 비움
       [S1, O1].forEach(i => r.getCell(i).numFmt = WON); r.getCell(2).numFmt = SGN;
       if (df > 0) for (let i = S0; i <= S1; i++) r.getCell(i).fill = HL;

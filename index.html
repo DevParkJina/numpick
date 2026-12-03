@@ -6910,6 +6910,7 @@ function _stRecon(month, key) {
   const add = (k, amt, row) => { cats[k].cnt++; cats[k].amt += amt; cats[k].rows.push(row); };
   let supTot = 0, ourTot = 0;
   const fixCnt = { a: 0, s: 0 }; // 이번 달 정산서와 맞은 건 중 정산월 고정된 건 (자동 / 확인 후)
+  const fixRows = [];
   // 반품 건(같은 수신번호·상품코드·금액)의 원래 사용 건 — 늄픽에서 못 찾은 건이면 반품과 짝지어 같이 '반품'으로
   const retKey = s => s.phone + '|' + s.code + '|' + Math.abs(s.amt);
   const retLeft = new Map();
@@ -6923,7 +6924,7 @@ function _stRecon(month, key) {
     if (!o && retLeft.get(retKey(s)) > 0) { retLeft.set(retKey(s), retLeft.get(retKey(s)) - 1); return add('ret', s.amt, row); }
     if (!o) return add('supOnly', s.amt, row);
     if (o.m !== month) return add(o.fix ? 'dup' : 'month', s.amt, row);
-    if (o.fix) fixCnt[o.fix.by === 's' ? 's' : 'a']++;
+    if (o.fix) { fixCnt[o.fix.by === 's' ? 's' : 'a']++; fixRows.push(row); }
     ourTot += o.unit;
     const d = s.amt - o.unit;
     if (!d) return add('same', 0, row);
@@ -6936,7 +6937,7 @@ function _stRecon(month, key) {
     ourTot += o.unit; add('ourOnly', -o.unit, { o });
   });
   const check = cats.month.cnt + cats.supOnly.cnt; // 사이트 확인 후 고정할 수 있는 건
-  return { supName, supTot, ourTot, cats, supCnt: sup.length, fixCnt, check };
+  return { supName, supTot, ourTot, cats, supCnt: sup.length, fixCnt, fixRows, check };
 }
 
 // 대사 엑셀 — 요약 시트(금액 비교 + 원인별 합계) + 원인별 시트(건별)
@@ -7047,6 +7048,22 @@ async function stReconExport(key) {
     for (let i = 1; i <= COLS.length; i++) sr.getCell(i).fill = GRAY;
     ws.autoFilter = { from: { row: 3, column: 1 }, to: { row: 3, column: COLS.length } };
   }));
+
+  // ── 정산월 고정 시트: 이번 달로 고정돼 계산에 들어간 쿠폰 (자동 / 사이트 확인 후) — 근거 확인용
+  if (rc.fixRows.length) {
+    const wf = wb.addWorksheet('정산월 고정', { views: [{ state: 'frozen', ySplit: 1, showGridLines: false }] });
+    const FC = [['고정 방식', 14], ['TR_ID', 24], ['상품명', 40], ['공급사 사용일시', 18], ['공급사 핀상태', 16], ['공급사 금액', 12], ['늄픽 쿠폰상태', 14], ['늄픽 사용일', 18], ['늄픽 금액', 12]];
+    wf.columns = FC.map(([, width]) => ({ width }));
+    const fh = wf.getRow(1);
+    FC.forEach(([t], i) => { const cl = fh.getCell(i + 1); cl.value = t; cl.font = { bold: true }; cl.fill = GRAY; box(cl); });
+    rc.fixRows.forEach(({ s, o }) => {
+      const r = wf.addRow([o.fix.by === 's' ? '사이트 확인 후' : '자동', s.trx, String(col(s.r, '상품명') || col(o.r, '상품명') || ''),
+        dt(_stExDate(s.r)), String(col(s.r, '핀상태') || ''), N(s.amt), String(col(o.r, '쿠폰상태') || ''), dt(col(o.r, '사용일')), N(o.unit)]);
+      [6, 9].forEach(i => r.getCell(i).numFmt = WON);
+      r.eachCell({ includeEmpty: true }, cl => { cl.border = { bottom: LINE }; });
+    });
+    wf.autoFilter = { from: { row: 1, column: 1 }, to: { row: 1, column: FC.length } };
+  }
 
   const buf = await wb.xlsx.writeBuffer();
   const a = document.createElement('a');

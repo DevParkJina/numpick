@@ -6561,8 +6561,10 @@ function _stUseMonth(r) {
 // 금액권(잔액이 남는 상품): 상품명에 금액권·상품권·'3만원'·'5,000원' 같은 금액이 있으면
 function _stIsAmountGoods(name) { return /금액권|상품권|\d[\d,]*\s*[천만]?\s*원/.test(String(name || '')); }
 
-// 자동 고정: 정산서 TR_ID = 발송내역 공급사거래번호로 매칭 + 늄픽도 '사용' + 금액권 + 정산서 사용일이 늄픽 사용일보다 빠름 + 달이 다름
-//  → 정산서 달로 고정. 이미 고정된 건은 그대로 둠 (한 번 고정하면 안 바뀜). 새로 고정한 건수를 돌려줌
+// 자동 고정 (정산서 TR_ID = 발송내역 공급사거래번호, 금액권만) — 둘 중 하나면 정산서 달로 고정
+//  ① 늄픽도 '사용' + 정산서 사용일이 늄픽 사용일보다 빠름 + 달이 다름 (늄픽 사용일 = 다 쓴 날이라 밀림)
+//  ② 늄픽은 '정상'(잔액 남음) 또는 '기간만료'(잔액 남은 채 만료) + 정산서 핀상태 '사용완료' — 늄픽엔 첫 사용·잔액 정보가 없어 '사용'이 안 됨
+//  이미 고정된 건은 그대로 둠 (한 번 고정하면 안 바뀜). 새로 고정한 건수를 돌려줌
 function _stAutoFix(key) {
   const stmt = _stStmts[key];
   if (!stmt || !_stPins) return 0;
@@ -6577,11 +6579,19 @@ function _stAutoFix(key) {
     const id = trxOf(s);
     if (!id || isRet(s) || retIds.has(id) || _stFix[id]) return;
     const r = pins.get(id);
-    if (!r || !_stIsUsed(r)) return;
-    const sm = _stYm(_stExDate(s)), pm = _stMonth(col(r, '사용일'));
+    if (!r || !_stIsAmountGoods(col(r, '상품명') || col(s, '상품명'))) return;
+    const sm = _stYm(_stExDate(s));
+    if (!sm) return;
+    const st0 = String(col(r, '쿠폰상태') || '').trim();
+    if (st0 === '정상' || st0 === '기간만료') { // ②
+      if (!/사용완료/.test(String(col(s, '핀상태') || ''))) return;
+      _stFix[id] = sm + '|a'; n++;
+      return;
+    }
+    if (!_stIsUsed(r)) return; // ①
+    const pm = _stMonth(col(r, '사용일'));
     const st = _stTime(_stExDate(s)), pt = _stTime(col(r, '사용일'));
-    if (!sm || !pm || sm === pm || st == null || pt == null || st >= pt) return;
-    if (!_stIsAmountGoods(col(r, '상품명') || col(s, '상품명'))) return;
+    if (!pm || sm === pm || st == null || pt == null || st >= pt) return;
     _stFix[id] = sm + '|a'; n++;
   });
   return n;

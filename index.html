@@ -6537,6 +6537,85 @@ let _stDup = 0;              // 제거된 재발송 중복 건수
 
 let _stPinName = '';         // 올린 발송내역 파일 이름
 
+// 정산월 고정: 공급사 정산서로 확정된 쿠폰은 발송내역 사용일이 나중에 바뀌어도 그 달로 유지
+//  (금액권은 발송내역 사용일이 '다 쓴 날'로 찍히는데, KT는 '처음 쓴 날' 달에 전액 정산함)
+//  { 공급사거래번호: '2026-11|a' }  a = 자동 고정, s = 사이트 확인 후 고정
+//  정산 탭 잠금/해제(저장소 비우기)와 상관없이 이 브라우저에 계속 남도록 localStorage에 따로 저장
+const _ST_FIX_KEY = 'np_settle_fix';
+let _stFix = {};
+try { _stFix = JSON.parse(localStorage.getItem(_ST_FIX_KEY) || '{}') || {}; } catch { _stFix = {}; }
+function _stFixSave() {
+  try { localStorage.setItem(_ST_FIX_KEY, JSON.stringify(_stFix)); } catch (e) { _regToast('정산월 고정 저장 실패: ' + e.message, 1); }
+}
+function _stTrxOf(r) { return String(col(r, '공급사거래번호') || '').trim(); }
+function _stFixOf(r) {
+  const v = _stFix[_stTrxOf(r)];
+  return v ? { m: v.slice(0, 7), by: v.slice(8) } : null;
+}
+// 이 쿠폰을 정산하는 달: 고정돼 있으면 고정한 달, 아니면 '사용' 건의 사용일 달 (정산 대상 아니면 '')
+function _stUseMonth(r) {
+  const f = _stFixOf(r);
+  if (f) return f.m;
+  return _stIsUsed(r) ? _stMonth(col(r, '사용일')) : '';
+}
+// 금액권(잔액이 남는 상품): 상품명에 금액권·상품권·'3만원'·'5,000원' 같은 금액이 있으면
+function _stIsAmountGoods(name) { return /금액권|상품권|\d[\d,]*\s*[천만]?\s*원/.test(String(name || '')); }
+
+// 자동 고정: 정산서 TR_ID = 발송내역 공급사거래번호로 매칭 + 늄픽도 '사용' + 금액권 + 정산서 사용일이 늄픽 사용일보다 빠름 + 달이 다름
+//  → 정산서 달로 고정. 이미 고정된 건은 그대로 둠 (한 번 고정하면 안 바뀜). 새로 고정한 건수를 돌려줌
+function _stAutoFix(key) {
+  const stmt = _stStmts[key];
+  if (!stmt || !_stPins) return 0;
+  const pins = new Map();
+  _stPins.forEach(r => { const id = _stTrxOf(r); if (id && _stPinSup(r) === key) pins.set(id, r); });
+  if (!pins.size) return 0;
+  const trxOf = s => String(col(s, 'TR_ID') || '').replace(/^'/, '').trim();
+  const isRet = s => /반품/.test(String(col(s, '핀상태') || ''));
+  const retIds = new Set(stmt.rows.filter(isRet).map(trxOf).filter(Boolean));
+  let n = 0;
+  stmt.rows.forEach(s => {
+    const id = trxOf(s);
+    if (!id || isRet(s) || retIds.has(id) || _stFix[id]) return;
+    const r = pins.get(id);
+    if (!r || !_stIsUsed(r)) return;
+    const sm = _stYm(col(s, '교환일자')), pm = _stMonth(col(r, '사용일'));
+    const st = _stTime(col(s, '교환일자')), pt = _stTime(col(r, '사용일'));
+    if (!sm || !pm || sm === pm || st == null || pt == null || st >= pt) return;
+    if (!_stIsAmountGoods(col(r, '상품명') || col(s, '상품명'))) return;
+    _stFix[id] = sm + '|a'; n++;
+  });
+  return n;
+}
+
+// 사이트 확인 후 고정: 붙여 넣은 TR_ID 중 지금 보는 달 정산서에 있는 건을 그 달로 고정
+function stFixConfirm(key) {
+  const box = document.getElementById('st-fix-input-' + key);
+  const month = document.getElementById('st-month').value;
+  const stmt = _stStmts[key];
+  if (!box || !stmt || !_stPins) return;
+  const ids = [...new Set(box.value.split(/[\s,;]+/).map(v => v.replace(/^'/, '').trim()).filter(Boolean))];
+  if (!ids.length) return _regToast('TR_ID를 붙여 넣어 주세요', 1);
+  const inStmt = new Set(stmt.rows.filter(s => _stYm(col(s, '교환일자')) === month && !/반품/.test(String(col(s, '핀상태') || '')))
+    .map(s => String(col(s, 'TR_ID') || '').replace(/^'/, '').trim()));
+  const pinIds = new Set(_stPins.map(_stTrxOf).filter(Boolean));
+  let ok = 0, notStmt = 0, noPin = 0;
+  ids.forEach(id => {
+    if (!inStmt.has(id)) return notStmt++;
+    if (!pinIds.has(id)) return noPin++;
+    _stFix[id] = month + '|s'; ok++;
+  });
+  _stFixSave();
+  box.value = '';
+  _regToast(`${ok.toLocaleString()}건 ${month.replace('-', '년 ')}월로 고정`
+    + (notStmt ? ` · 이 달 정산서에 없는 TR_ID ${notStmt}건 제외` : '')
+    + (noPin ? ` · 늄픽 발송내역에 없는 TR_ID ${noPin}건 제외` : ''), notStmt || noPin ? 1 : 0);
+  stRender();
+}
+function stFixToggle(key) {
+  const el = document.getElementById('st-fix-panel-' + key);
+  if (el) el.style.display = el.style.display === 'none' ? 'block' : 'none';
+}
+
 // 파일은 한 곳에서: 발송내역(pinList) · KT 정산서(CSV) · 미스틱 정산내역서(엑셀)를 내용으로 자동 구분해서 받음
 async function stLoadFiles(files) {
   files = files instanceof File ? [files] : [...(files || [])];
@@ -6652,7 +6731,7 @@ function _stDateText(v) {
 function _stCompute(month) {
   const sups = new Map(), unmatched = new Map();
   _stPins.forEach(r => {
-    if (!_stIsUsed(r) || _stMonth(col(r, '사용일')) !== month) return;
+    if (_stUseMonth(r) !== month) return;
     const code = String(col(r, '상품코드') || '').trim();
     const name = String(col(r, '상품명') || '').trim();
     const u0 = _stUnitOf(r);
@@ -6677,8 +6756,11 @@ function _stCompute(month) {
 
 function stRender(resetMonth) {
   if (!_stPins) return;
+  // 정산서가 있으면 자동 고정 규칙부터 적용 (한 번 고정한 건은 안 바뀜)
+  const fixed = Object.keys(_stStmts).reduce((n, k) => n + _stAutoFix(k), 0);
+  if (fixed) { _stFixSave(); _regToast(`정산서 기준으로 정산월 자동 고정 ${fixed.toLocaleString()}건`); }
   const sel = document.getElementById('st-month');
-  const months = [...new Set(_stPins.filter(_stIsUsed).map(r => _stMonth(col(r, '사용일'))).filter(Boolean))].sort().reverse();
+  const months = [...new Set(_stPins.map(_stUseMonth).filter(Boolean))].sort().reverse();
   const keep = !resetMonth && months.includes(sel.value) ? sel.value : months[0];
   sel.innerHTML = months.map(m => `<option value="${m}">${m.replace('-', '년 ')}월</option>`).join('');
   if (keep) sel.value = keep;
@@ -6719,7 +6801,17 @@ function stRender(resetMonth) {
       ${rc ? line('정산서', `${rc.supCnt.toLocaleString()}건 · ${Math.round(rc.supTot).toLocaleString()}원`)
           + line('차이', `<strong style="color:${!Math.round(diff) ? '#0f172a' : '#4f46e5'};">${diff > 0 ? '+' : ''}${Math.round(diff).toLocaleString()}원</strong>`, 'border-top:1px solid #f1f5f9; margin-top:4px; padding-top:8px;')
         : line('정산서', '<span style="color:#cbd5e1;">아직 안 올림</span>')}
-      ${rc ? `<div style="margin-top:12px;"><button onclick="stReconExport('${_csEscAttr(s.name)}')" style="${btn} width:100%;">대사 엑셀</button></div>` : ''}
+      ${rc && (rc.fixCnt.a || rc.fixCnt.s) ? line('정산월 고정', `<span style="font-size:12px;">자동 ${rc.fixCnt.a.toLocaleString()}건 · 확인 후 ${rc.fixCnt.s.toLocaleString()}건</span>`) : ''}
+      ${rc && rc.check ? line('확인 필요', `<span style="font-size:12px; color:#b45309;">${rc.check.toLocaleString()}건 (달 다름·공급사에만 있음)</span>`) : ''}
+      ${rc ? `<div style="margin-top:12px; display:flex; gap:6px;">
+        <button onclick="stReconExport('${_csEscAttr(s.name)}')" style="${btn} flex:1;">대사 엑셀</button>
+        ${rc.check ? `<button onclick="stFixToggle('${_csEscAttr(s.name)}')" style="${btn} flex:1;">확인 끝난 건 고정</button>` : ''}
+      </div>
+      ${rc.check ? `<div id="st-fix-panel-${_csEscAttr(s.name)}" style="display:none; margin-top:10px;">
+        <div style="font-size:11px; color:#64748b; margin-bottom:6px;">KT 사이트에서 이번 달 사용으로 확인한 TR_ID를 붙여 넣으세요 (줄바꿈·쉼표로 구분). 이 달 정산서에 있는 건만 이 달로 고정돼요.</div>
+        <textarea id="st-fix-input-${_csEscAttr(s.name)}" rows="4" style="width:100%; box-sizing:border-box; font-family:monospace; font-size:11px; border:1px solid #e2e8f0; border-radius:8px; padding:6px;"></textarea>
+        <button onclick="stFixConfirm('${_csEscAttr(s.name)}')" style="${btn} width:100%; margin-top:6px; background:#4f46e5; color:white; border-color:#4f46e5;">고정</button>
+      </div>` : ''}` : ''}
     </div>`;
   }).join('');
 }
@@ -6752,10 +6844,11 @@ function _stRecon(month, key) {
   const byTrx = _stPins.some(r => String(col(r, '공급사거래번호') || '').trim()) && _stSupRows.some(r => String(col(r, 'TR_ID') || '').trim());
   const ours = [], idx = new Map(), trx = new Map();
   _stPins.forEach(r => {
-    if (!_stIsUsed(r)) return;
+    const m = _stUseMonth(r); // 고정된 건은 고정한 달 (잔액기간만료 등 '사용'이 아니어도 확인 후 고정했으면 포함)
+    if (!m) return;
     const u = _stUnitOf(r);
     if (!u || u.sup !== key) return;
-    const o = { r, sup: u.sup, unit: u.unit, t: _stTime(col(r, '사용일')), m: _stMonth(col(r, '사용일')) };
+    const o = { r, sup: u.sup, unit: u.unit, t: _stTime(col(r, '사용일')), m, fix: _stFixOf(r) };
     ours.push(o);
     if (byTrx) { const id = String(col(r, '공급사거래번호') || '').trim(); if (id) trx.set(id, o); return; }
     const sc = String(col(r, '공급사상품코드') || '').trim().replace(/^'/, '');
@@ -6791,15 +6884,17 @@ function _stRecon(month, key) {
     same:    C('일치', '', true),
     rate:    C('지난달에 보낸 쿠폰', '지난달 보내고 이번 달 쓴 쿠폰 — 공급사는 보낸 달 할인율로, 늄픽은 발송내역 공급단가로 계산해요', true),
     ret:     C('반품', '공급사가 반품 처리한 쿠폰 — 원래 사용 건과 반품 건이 같이 빠져요', true),
-    month:   C('사용한 달이 다름', '공급사는 이번 달 사용, 늄픽은 다른 달 사용으로 잡힌 쿠폰 (사용 시각 차이)', false),
-    ourOnly: C('늄픽에만 있음', '늄픽은 이번 달 사용인데 공급사 정산서에서 못 찾은 쿠폰', false),
-    supOnly: C('공급사에만 있음', '공급사 정산서엔 있는데 늄픽 사용 내역에서 못 찾은 쿠폰', false),
+    dup:     C('이미 다른 달에 정산됨', '늄픽에서 다른 달 정산으로 고정된 쿠폰을 공급사가 이번 달에 또 청구 — 공급사에 문의', false),
+    month:   C('사용한 달이 다름', '공급사는 이번 달 사용, 늄픽은 다른 달 사용 — 자동 고정 조건(금액권·공급사가 먼저 사용)에 안 맞음. KT 사이트 사용 이력 확인 후 고정', false),
+    ourOnly: C('늄픽에만 있음', '늄픽은 이번 달 사용인데 공급사 정산서에서 못 찾은 쿠폰 — 지난달 정산서를 올리면 그 달로 자동 고정될 수 있어요', false),
+    supOnly: C('공급사에만 있음', '공급사 정산서엔 있는데 늄픽 사용 내역에서 못 찾은 쿠폰 — KT 사이트 사용 이력 확인 후 고정', false),
     zero:    C('공급사가 0원 처리', '공급사 정산서에 0원으로 찍힌 쿠폰 — 공급사에 문의', false),
     price:   C('1건 금액이 다름', '이번 달 보낸 쿠폰인데 금액이 달라요 — 상품 공급가 등록 확인', false),
   };
 
   const add = (k, amt, row) => { cats[k].cnt++; cats[k].amt += amt; cats[k].rows.push(row); };
   let supTot = 0, ourTot = 0;
+  const fixCnt = { a: 0, s: 0 }; // 이번 달 정산서와 맞은 건 중 정산월 고정된 건 (자동 / 확인 후)
   // 반품 건(같은 수신번호·상품코드·금액)의 원래 사용 건 — 늄픽에서 못 찾은 건이면 반품과 짝지어 같이 '반품'으로
   const retKey = s => s.phone + '|' + s.code + '|' + Math.abs(s.amt);
   const retLeft = new Map();
@@ -6812,7 +6907,8 @@ function _stRecon(month, key) {
     if (!o && s.trx && retTrx.has(s.trx)) return add('ret', s.amt, row);
     if (!o && retLeft.get(retKey(s)) > 0) { retLeft.set(retKey(s), retLeft.get(retKey(s)) - 1); return add('ret', s.amt, row); }
     if (!o) return add('supOnly', s.amt, row);
-    if (o.m !== month) return add('month', s.amt, row);
+    if (o.m !== month) return add(o.fix ? 'dup' : 'month', s.amt, row);
+    if (o.fix) fixCnt[o.fix.by === 's' ? 's' : 'a']++;
     ourTot += o.unit;
     const d = s.amt - o.unit;
     if (!d) return add('same', 0, row);
@@ -6824,7 +6920,8 @@ function _stRecon(month, key) {
     if (o.m !== month || used.has(o)) return;
     ourTot += o.unit; add('ourOnly', -o.unit, { o });
   });
-  return { supName, supTot, ourTot, cats, supCnt: sup.length };
+  const check = cats.month.cnt + cats.supOnly.cnt; // 사이트 확인 후 고정할 수 있는 건
+  return { supName, supTot, ourTot, cats, supCnt: sup.length, fixCnt, check };
 }
 
 // 대사 엑셀 — 요약 시트(금액 비교 + 원인별 합계) + 원인별 시트(건별)
@@ -6892,6 +6989,12 @@ async function stReconExport(key) {
   const tt = ws0.addRow(['', '=', '합계 (= 위 차이)', '', N(d), '']);
   tt.font = { bold: true }; tt.getCell(2).alignment = { horizontal: 'center' }; tt.getCell(5).numFmt = SGN;
   for (let k = 3; k <= 6; k++) { tt.getCell(k).fill = GRAY; box(tt.getCell(k)); }
+  if (rc.fixCnt.a || rc.fixCnt.s) {
+    ws0.addRow([]);
+    const fr = ws0.addRow(['', '', '정산월 고정 (이번 달)', rc.fixCnt.a + rc.fixCnt.s, '', `자동 ${rc.fixCnt.a}건 · 사이트 확인 후 ${rc.fixCnt.s}건 — 늄픽 사용일이 바뀌어도 이 달 정산으로 유지`]);
+    fr.font = { color: { argb: 'FF64748B' } }; fr.getCell(4).numFmt = WON;
+    for (let k = 3; k <= 6; k++) box(fr.getCell(k));
+  }
 
   // ── 원인별 시트 (확인 필요 먼저)
   const COLS = [['더 많은 쪽', 10], ['차이 (+공급사/−늄픽)', 16],
@@ -6912,12 +7015,13 @@ async function stReconExport(key) {
     let tot = 0;
     c.rows.forEach(({ s, o }) => {
       const sr = s ? s.r : null, or = o ? o.r : null;
-      const so = s ? s.amt : 0, ou = o && k !== 'month' ? o.unit : 0, df = N(so - ou);
+      const other = k === 'month' || k === 'dup'; // 늄픽은 다른 달 정산이라 이 달 금액은 0
+      const so = s ? s.amt : 0, ou = o && !other ? o.unit : 0, df = N(so - ou);
       tot += df;
       const r = ws.addRow([side(df), df,
         s ? s.trx : '', sr ? String(col(sr, '주문번호') || '').replace(/^'/, '') : '', s ? s.code : '', String((sr && col(sr, '상품명')) || (or && col(or, '상품명')) || ''),
         s ? s.phone : '', sr ? dt(col(sr, '발송일자')) : '', sr ? dt(col(sr, '교환일자')) : '', s ? N(so) : null,
-        or ? String(col(or, '공급사거래번호') || '') : '', or ? String(col(or, '거래번호') || '') : '', or ? String(col(or, '주문번호') || '') : '', or ? String(col(or, '수신번호') || '') : '', or ? String(col(or, '상품코드') || '') : '', or ? dt(col(or, '사용일')) : '', o && k !== 'month' ? N(ou) : null]); // 사용한 달이 다름: 늄픽은 다른 달 정산이라 이 달 금액 칸은 비움
+        or ? String(col(or, '공급사거래번호') || '') : '', or ? String(col(or, '거래번호') || '') : '', or ? String(col(or, '주문번호') || '') : '', or ? String(col(or, '수신번호') || '') : '', or ? String(col(or, '상품코드') || '') : '', or ? dt(col(or, '사용일')) : '', o && !other ? N(ou) : null]); // 사용한 달이 다름: 늄픽은 다른 달 정산이라 이 달 금액 칸은 비움
       [S1, O1].forEach(i => r.getCell(i).numFmt = WON); r.getCell(2).numFmt = SGN;
       if (df > 0) for (let i = S0; i <= S1; i++) r.getCell(i).fill = HL;
       if (df < 0) for (let i = O0; i <= O1; i++) r.getCell(i).fill = HL;

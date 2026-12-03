@@ -1071,6 +1071,15 @@
       <button onclick="document.getElementById('st-file').click()" style="margin-left:auto; padding:8px 18px; background:#4f46e5; color:white; border:none; border-radius:9px; font-family:'Noto Sans KR',sans-serif; font-size:13px; font-weight:600; cursor:pointer;">파일 선택</button>
     </div>
     <div id="st-files" style="display:grid; grid-template-columns:repeat(auto-fit,minmax(220px,1fr)); gap:8px;"></div>
+    <!-- 정산월 고정 목록 옮기기 (담당자·PC가 바뀌어도 이어서 작업) + KT 어드민 조회 버튼 안내 -->
+    <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap; margin-top:12px; padding-top:12px; border-top:1px solid #f1f5f9;">
+      <span style="font-size:12px; color:#64748b;">정산월 고정 <strong id="st-fix-count" style="color:#0f172a;">0</strong>건 (이 브라우저에 저장)</span>
+      <div style="flex:1;"></div>
+      <input type="file" id="st-fix-file" accept=".json" style="display:none" onchange="stFixImport(this.files[0]); this.value=''">
+      <button onclick="stFixExport()" style="padding:6px 12px; border-radius:8px; font-family:'Noto Sans KR',sans-serif; font-size:12px; font-weight:600; cursor:pointer; background:white; color:#334155; border:1px solid #e2e8f0;">고정 목록 내보내기</button>
+      <button onclick="document.getElementById('st-fix-file').click()" style="padding:6px 12px; border-radius:8px; font-family:'Noto Sans KR',sans-serif; font-size:12px; font-weight:600; cursor:pointer; background:white; color:#334155; border:1px solid #e2e8f0;">고정 목록 불러오기</button>
+      <a href="kt-helper.html" target="_blank" style="padding:6px 12px; border-radius:8px; font-size:12px; font-weight:600; background:white; color:#334155; border:1px solid #e2e8f0; text-decoration:none;">KT 어드민 조회 버튼 설치</a>
+    </div>
   </div>
 
   <div id="st-result" style="display:none;">
@@ -2099,6 +2108,7 @@ async function loadFromStorage() {
 
   // 정산
   _stFilesRender(); // 올린 파일 현황 (아무것도 없으면 '필수/선택' 안내)
+  _stFixCountRender();
   if (isLocked('settle')) {
     try {
       const d = await loadDB('settle');
@@ -6621,6 +6631,38 @@ function stFixConfirm(key) {
     + (noPin ? ` · 늄픽 발송내역에 없는 TR_ID ${noPin}건 제외` : ''), notStmt || noPin ? 1 : 0);
   stRender();
 }
+// 고정 목록 옮기기: 내보내기(JSON 파일) → 다른 PC·담당자가 불러오기. 불러오면 합침 (이미 있는 건은 이 브라우저 것 유지)
+function stFixExport() {
+  const n = Object.keys(_stFix).length;
+  if (!n) return _regToast('고정된 쿠폰이 아직 없어요', 1);
+  const d = new Date(), p = v => String(v).padStart(2, '0');
+  const stamp = `${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}_${p(d.getHours())}${p(d.getMinutes())}`;
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([JSON.stringify({ type: 'numpick-settle-fix', at: stamp, fix: _stFix })], { type: 'application/json' }));
+  a.download = `늄픽_정산월고정_${stamp}.json`;
+  a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+  _regToast(`${n.toLocaleString()}건 내보냄 — 받은 파일을 다음 담당자에게 전달하세요`);
+}
+async function stFixImport(file) {
+  if (!file) return;
+  let d;
+  try { d = JSON.parse(await file.text()); } catch { return _regToast(file.name + ' — 고정 목록 파일이 아니에요', 1); }
+  if (!d || d.type !== 'numpick-settle-fix' || typeof d.fix !== 'object') return _regToast(file.name + ' — 고정 목록 파일이 아니에요', 1);
+  let add = 0, same = 0, diff = 0;
+  Object.entries(d.fix).forEach(([id, v]) => {
+    if (!/^\d{4}-\d{2}\|[as]$/.test(String(v))) return;
+    if (!_stFix[id]) { _stFix[id] = v; add++; }
+    else if (_stFix[id].slice(0, 7) === String(v).slice(0, 7)) same++;
+    else diff++;
+  });
+  _stFixSave();
+  _regToast(`고정 목록 불러옴 — 새로 ${add.toLocaleString()}건${same ? ` · 이미 있음 ${same.toLocaleString()}건` : ''}${diff ? ` · 달이 다른 ${diff}건은 이 브라우저 것 유지` : ''}`, diff ? 1 : 0);
+  if (_stPins) stRender(); else _stFixCountRender();
+}
+function _stFixCountRender() {
+  const el = document.getElementById('st-fix-count');
+  if (el) el.textContent = Object.keys(_stFix).length.toLocaleString();
+}
 function stFixToggle(key) {
   const el = document.getElementById('st-fix-panel-' + key);
   if (el) el.style.display = el.style.display === 'none' ? 'block' : 'none';
@@ -6769,6 +6811,7 @@ function stRender(resetMonth) {
   // 정산서가 있으면 자동 고정 규칙부터 적용 (한 번 고정한 건은 안 바뀜)
   const fixed = Object.keys(_stStmts).reduce((n, k) => n + _stAutoFix(k), 0);
   if (fixed) { _stFixSave(); _regToast(`정산서 기준으로 정산월 자동 고정 ${fixed.toLocaleString()}건`); }
+  _stFixCountRender();
   const sel = document.getElementById('st-month');
   const months = [...new Set(_stPins.map(_stUseMonth).filter(Boolean))].sort().reverse();
   const keep = !resetMonth && months.includes(sel.value) ? sel.value : months[0];

@@ -1,0 +1,159 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>KT 어드민 사용이력 조회 버튼 · 늄픽</title>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+  body { font-family: 'Noto Sans KR', sans-serif; background: #f1f5f9; color: #0f172a; margin: 0; padding: 40px 20px; }
+  .wrap { max-width: 760px; margin: 0 auto; }
+  .card { background: white; border-radius: 14px; padding: 24px 28px; margin-bottom: 16px; box-shadow: 0 1px 3px rgba(15,23,42,.06); }
+  h1 { font-size: 20px; margin: 0 0 6px; }
+  h2 { font-size: 15px; margin: 0 0 12px; }
+  p, li { font-size: 14px; line-height: 1.7; color: #334155; }
+  ol { padding-left: 20px; margin: 0; }
+  .bm { display: inline-block; padding: 10px 18px; background: #4f46e5; color: white; border-radius: 10px; font-weight: 700; text-decoration: none; cursor: grab; }
+  .note { font-size: 12px; color: #64748b; }
+  code { background: #f1f5f9; padding: 1px 6px; border-radius: 5px; font-size: 12px; }
+  table { border-collapse: collapse; width: 100%; font-size: 13px; }
+  td, th { border-bottom: 1px solid #e2e8f0; padding: 6px 8px; text-align: left; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="card">
+    <h1>KT 어드민 사용이력 조회 버튼</h1>
+    <p>공급사 대사에서 '확인 필요'로 나온 쿠폰을 KT 파트너 어드민에서 하나씩 치지 않고, TR_ID를 붙여 넣어 한 번에 조회하는 버튼입니다. 조회만 하고 어드민의 내용은 바꾸지 않습니다.</p>
+  </div>
+
+  <div class="card">
+    <h2>1. 설치 (처음 한 번)</h2>
+    <ol>
+      <li>크롬에서 <code>Ctrl + Shift + B</code>를 눌러 북마크바를 켭니다.</li>
+      <li>아래 보라색 버튼을 마우스로 끌어서 북마크바에 놓습니다.</li>
+    </ol>
+    <p style="margin:16px 0;"><a id="bm" class="bm" href="#">KT 사용이력 조회</a></p>
+    <p class="note">버튼을 클릭하지 말고 끌어다 놓아야 합니다. 이 페이지에서 누르면 아무 일도 일어나지 않습니다.</p>
+  </div>
+
+  <div class="card">
+    <h2>2. 매달 쓰는 법</h2>
+    <ol>
+      <li>늄픽 정산 탭에서 해당 달의 <b>대사 엑셀</b>을 받습니다.</li>
+      <li>엑셀의 <b>공급사에만 있음</b>, <b>사용한 달이 다름</b> 시트에서 <b>C열 TR_ID</b>를 복사합니다.</li>
+      <li>KT 파트너 어드민(partner-mbs.giftishow.co.kr)에 로그인하고 <b>주문정보관리</b> 화면을 엽니다.</li>
+      <li>북마크바의 <b>KT 사용이력 조회</b>를 누르면 오른쪽에 창이 뜹니다.</li>
+      <li>TR_ID를 붙여 넣고, <b>정산월</b>을 확인한 뒤 <b>조회</b>를 누릅니다.</li>
+      <li>결과에서 <b>이 달 사용 맞는 TR_ID 복사</b>를 누릅니다.</li>
+      <li>늄픽 KT 카드의 <b>확인 끝난 건 고정</b>에 붙여 넣고 <b>고정</b>을 누릅니다.</li>
+    </ol>
+  </div>
+
+  <div class="card">
+    <h2>판정 기준</h2>
+    <table>
+      <tr><th>판정</th><th>뜻</th><th>할 일</th></tr>
+      <tr><td>이 달 사용 맞음</td><td>KT 기준 첫 사용이 정산월 안에 있음</td><td>늄픽에 붙여 넣어 고정</td></tr>
+      <tr><td>다른 달 첫 사용</td><td>첫 사용이 다른 달 (그 달 정산서에 청구됐을 가능성)</td><td>고정하지 않고 메모, 필요하면 KT 문의</td></tr>
+      <tr><td>사용 기록 없음</td><td>KT에도 사용 이력이 없음</td><td>KT에 청구 근거 문의</td></tr>
+      <tr><td>조회 안 됨</td><td>TR_ID로 주문을 못 찾음</td><td>TR_ID 확인</td></tr>
+    </table>
+    <p class="note">금액권은 처음 사용한 달에 전액 정산됩니다. 사용 후 취소(반품)로 잔액이 전액 돌아온 경우에는 그 뒤의 사용을 첫 사용으로 봅니다.</p>
+  </div>
+</div>
+
+<!-- 북마클릿 본문 — KT 어드민 화면(같은 도메인)에서 어드민이 쓰는 조회 API를 그대로 호출. 읽기만 함 -->
+<script type="text/plain" id="bm-src">
+if (!/giftishow\.co\.kr$/.test(location.hostname)) { alert('KT 파트너 어드민(주문정보관리) 화면에서 눌러 주세요'); return; }
+const old = document.getElementById('np-kt-panel'); if (old) { old.remove(); return; }
+const H = { 'Content-Type': 'application/json', 'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest' };
+const post = (u, b) => fetch(u, { method: 'POST', headers: H, body: JSON.stringify(b), credentials: 'same-origin' }).then(r => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); });
+const pad = n => String(n).padStart(2, '0');
+const ymd = d => d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate());
+const now = new Date(), prev = new Date(now.getFullYear(), now.getMonth() - 1, 1);
+const fmt = v => String(v || '').replace('T', ' ').slice(0, 16);
+const esc = s => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const P = document.createElement('div');
+P.id = 'np-kt-panel';
+P.style.cssText = 'position:fixed;top:16px;right:16px;bottom:16px;width:min(760px,96vw);z-index:2147483647;background:#fff;border:1px solid #cbd5e1;border-radius:12px;box-shadow:0 20px 50px rgba(15,23,42,.25);display:flex;flex-direction:column;font:13px/1.5 sans-serif;color:#0f172a;';
+P.innerHTML = '<div style="display:flex;align-items:center;gap:8px;padding:12px 16px;border-bottom:1px solid #e2e8f0;"><b style="font-size:15px;">KT 사용이력 조회 (늄픽)</b><span style="color:#64748b;font-size:12px;">조회만 함</span><div style="flex:1"></div><button id="np-x" style="border:0;background:none;font-size:20px;cursor:pointer;">×</button></div>'
+  + '<div style="padding:12px 16px;display:flex;flex-direction:column;gap:8px;border-bottom:1px solid #e2e8f0;">'
+  + '<textarea id="np-ids" rows="5" placeholder="TR_ID를 붙여 넣으세요 (줄바꿈·쉼표로 구분)" style="width:100%;box-sizing:border-box;font:12px monospace;border:1px solid #cbd5e1;border-radius:8px;padding:8px;"></textarea>'
+  + '<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">정산월 <input id="np-m" type="month" style="border:1px solid #cbd5e1;border-radius:6px;padding:4px 6px;"><button id="np-go" style="padding:6px 16px;background:#4f46e5;color:#fff;border:0;border-radius:8px;font-weight:700;cursor:pointer;">조회</button><span id="np-st" style="color:#64748b;"></span></div></div>'
+  + '<div style="padding:8px 16px;display:flex;gap:8px;flex-wrap:wrap;border-bottom:1px solid #e2e8f0;"><button id="np-c1" disabled style="padding:6px 12px;border:1px solid #cbd5e1;background:#fff;border-radius:8px;cursor:pointer;font-weight:600;">이 달 사용 맞는 TR_ID 복사</button><button id="np-c2" disabled style="padding:6px 12px;border:1px solid #cbd5e1;background:#fff;border-radius:8px;cursor:pointer;">결과 전체 복사 (엑셀용)</button><span id="np-sum" style="color:#334155;align-self:center;"></span></div>'
+  + '<div style="flex:1;overflow:auto;padding:0 16px 16px;"><table style="border-collapse:collapse;width:100%;font-size:12px;"><thead><tr style="position:sticky;top:0;background:#f8fafc;"><th style="text-align:left;padding:6px;">TR_ID</th><th style="text-align:left;padding:6px;">상품명</th><th style="text-align:left;padding:6px;">현재 상태</th><th style="text-align:left;padding:6px;">첫 사용</th><th style="text-align:left;padding:6px;">마지막 사용</th><th style="text-align:left;padding:6px;">판정</th></tr></thead><tbody id="np-tb"></tbody></table></div>';
+document.body.appendChild(P);
+const $ = id => P.querySelector('#' + id);
+$('np-m').value = prev.getFullYear() + '-' + pad(prev.getMonth() + 1);
+$('np-x').onclick = () => P.remove();
+let results = [];
+const firstUse = (bal, hist, face) => {
+  // 금액권: 잔액 내역(시간순) — 사용하면 시작, 취소로 잔액이 전액 돌아오면 다시 처음부터
+  const b = (bal || []).slice().reverse().sort((a, c) => String(a.tradeDateTime).localeCompare(String(c.tradeDateTime)));
+  if (b.length) {
+    let start = null, last = null;
+    b.forEach(e => {
+      const t = String(e.useRefundTypeName || '');
+      if (/사용/.test(t) && !/취소/.test(t)) { if (!start) start = e.tradeDateTime; last = e.tradeDateTime; }
+      if (face && Number(e.remainAmount) >= face) start = null;
+    });
+    if (start || last) return [start, last];
+  }
+  // 교환형: 상태 변경 이력(시간순) — 교환(사용완료)면 시작, 반품·발행이면 취소
+  const h = (hist || []).slice().reverse().sort((a, c) => String(a.modifyDateTime).localeCompare(String(c.modifyDateTime)));
+  let start = null, last = null;
+  h.forEach(e => {
+    const s = String(e.pinStatusName || '');
+    if (/사용완료/.test(s)) { if (!start) start = e.modifyDateTime; last = e.modifyDateTime; }
+    else if (/반품|발행/.test(s)) { start = null; }
+  });
+  return [start, last];
+};
+const lookup = async id => {
+  const body = { receiverPhoneNo: '', pin: '', pay: '', senderPhoneNo: '', transactionId: id, pinStatusCodes: '01,02,03,04,05,06,07,08,09,10,11,12,13,14,15,16,21,22,23,24,25' };
+  let row = null;
+  for (let k = 0; k < 3 && !row; k++) { // 최근 6개월씩 3번(최대 18개월) 거슬러 찾음
+    const e = new Date(now.getFullYear(), now.getMonth() - 6 * k, now.getDate()), s = new Date(e.getFullYear(), e.getMonth() - 6, e.getDate());
+    const l = await post('/sales/order-management-outside/read-couponDetails-list?page=0&size=30', { ...body, orderStartDate: ymd(s) + 'T00:00:00', orderEndDate: ymd(e) + 'T23:59:59' });
+    row = (l.rows || [])[0] || null;
+  }
+  if (!row) return { id, goods: '', st: '', first: '', last: '', verdict: '조회 안 됨' };
+  const [bal, hist] = await Promise.all([
+    post('/sales/order-management-outside/read-balanceHistory', { sendBasicId: row.sendBasicId }).then(r => r.rows || []).catch(() => []),
+    post('/sales/order-management-outside/read-updateHistory', { sendBasicId: row.sendBasicId }).then(r => r.rows || []).catch(() => []),
+  ]);
+  const [f, l] = firstUse(bal, hist, Number(row.sellPrice) || 0);
+  const m = $('np-m').value;
+  const verdict = !f ? '사용 기록 없음' : String(f).slice(0, 7) === m ? '이 달 사용 맞음' : String(f).slice(0, 7) + ' 첫 사용';
+  return { id, goods: row.goodsName, st: row.pinStatusName, first: fmt(f), last: fmt(l), verdict };
+};
+const render = () => {
+  $('np-tb').innerHTML = results.map(r => '<tr style="border-bottom:1px solid #f1f5f9;"><td style="padding:5px 6px;font-family:monospace;">' + esc(r.id) + '</td><td style="padding:5px 6px;">' + esc(r.goods) + '</td><td style="padding:5px 6px;">' + esc(r.st) + '</td><td style="padding:5px 6px;">' + esc(r.first) + '</td><td style="padding:5px 6px;">' + esc(r.last) + '</td><td style="padding:5px 6px;font-weight:700;color:' + (r.verdict === '이 달 사용 맞음' ? '#4338ca' : '#b45309') + ';">' + esc(r.verdict) + '</td></tr>').join('');
+  const ok = results.filter(r => r.verdict === '이 달 사용 맞음').length;
+  $('np-sum').textContent = results.length ? '이 달 사용 맞음 ' + ok + '건 / 전체 ' + results.length + '건' : '';
+  $('np-c1').disabled = !ok; $('np-c2').disabled = !results.length;
+};
+const copy = async (text, msg) => { try { await navigator.clipboard.writeText(text); $('np-st').textContent = msg; } catch (e) { const t = document.createElement('textarea'); t.value = text; document.body.appendChild(t); t.select(); document.execCommand('copy'); t.remove(); $('np-st').textContent = msg; } };
+$('np-c1').onclick = () => { const ids = results.filter(r => r.verdict === '이 달 사용 맞음').map(r => r.id); copy(ids.join('\n'), ids.length + '건 복사됨 — 늄픽 확인 끝난 건 고정에 붙여 넣으세요'); };
+$('np-c2').onclick = () => copy(['TR_ID\t상품명\t현재 상태\t첫 사용\t마지막 사용\t판정'].concat(results.map(r => [r.id, r.goods, r.st, r.first, r.last, r.verdict].join('\t'))).join('\n'), '결과 복사됨 — 엑셀에 붙여 넣으세요');
+$('np-go').onclick = async () => {
+  const ids = [...new Set($('np-ids').value.split(/[\s,;]+/).map(v => v.replace(/^'/, '').trim()).filter(v => v && v !== 'TR_ID' && v !== '합계'))];
+  if (!ids.length) { $('np-st').textContent = 'TR_ID를 붙여 넣어 주세요'; return; }
+  if (!$('np-m').value) { $('np-st').textContent = '정산월을 골라 주세요'; return; }
+  $('np-go').disabled = true; results = []; render();
+  let i = 0, done = 0;
+  const work = async () => { while (i < ids.length) { const id = ids[i++]; let r; try { r = await lookup(id); } catch (e) { r = { id, goods: '', st: '', first: '', last: '', verdict: '조회 오류 (' + e.message + ')' }; } results.push(r); done++; $('np-st').textContent = '조회 중 ' + done + ' / ' + ids.length; render(); } };
+  await Promise.all([work(), work(), work(), work()]);
+  results.sort((a, b) => ids.indexOf(a.id) - ids.indexOf(b.id)); render();
+  $('np-st').textContent = '조회 끝 (' + ids.length + '건)'; $('np-go').disabled = false;
+};
+</script>
+<script>
+  // 북마클릿 링크 만들기: 위 본문을 즉시 실행 함수로 감싸서 javascript: 주소로
+  const src = document.getElementById('bm-src').textContent;
+  document.getElementById('bm').href = 'javascript:' + encodeURIComponent('(async()=>{' + src + '})()');
+  document.getElementById('bm').addEventListener('click', e => { e.preventDefault(); alert('클릭하지 말고 북마크바로 끌어다 놓아 주세요'); });
+</script>
+</body>
+</html>

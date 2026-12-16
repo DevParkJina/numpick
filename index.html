@@ -6861,7 +6861,7 @@ function stRender(resetMonth) {
         ${rc.check ? `<button onclick="stFixToggle('${_csEscAttr(s.name)}')" style="${btn} flex:1;">확인 끝난 건 고정</button>` : ''}
       </div>
       ${rc.check ? `<div id="st-fix-panel-${_csEscAttr(s.name)}" style="display:none; margin-top:10px;">
-        <div style="font-size:11px; color:#64748b; margin-bottom:6px;">KT 사이트에서 이번 달 사용으로 확인한 TR_ID를 붙여 넣으세요 (줄바꿈·쉼표로 구분). 이 달 정산서에 있는 건만 이 달로 고정돼요.</div>
+        <div style="font-size:11px; color:#64748b; margin-bottom:6px;">${s.name === '미스틱' ? '고객이 사용 → 취소 → 재사용하면 늄픽은 첫 사용일, 미스틱은 최종 사용일로 잡혀요. 지난달(첫 사용 달) 미스틱 정산서에서 교환·교환 취소 합계가 0원이거나 내역이 없는 TR_ID만' : 'KT 사이트에서 이번 달 사용으로 확인한 TR_ID를'} 붙여 넣으세요 (줄바꿈·쉼표로 구분). 이 달 정산서에 있는 건만 이 달로 고정돼요.</div>
         <textarea id="st-fix-input-${_csEscAttr(s.name)}" rows="4" style="width:100%; box-sizing:border-box; font-family:monospace; font-size:11px; border:1px solid #e2e8f0; border-radius:8px; padding:6px;"></textarea>
         <button onclick="stFixConfirm('${_csEscAttr(s.name)}')" style="${btn} width:100%; margin-top:6px; background:#4f46e5; color:white; border-color:#4f46e5;">고정</button>
       </div>` : ''}` : ''}
@@ -6937,15 +6937,18 @@ function _stRecon(month, key) {
   cand.forEach(([, si, o]) => { if (sup[si].o || used.has(o)) return; sup[si].o = o; used.add(o); });
   const supName = key;
   // 원인별 — label: 짧은 이름, desc: 쉬운 설명, ok: 기준이 달라 생기는 차이(문제 없음)인지
+  const mst = key === '미스틱'; // 미스틱: 사용 취소 후 재사용하면 늄픽은 첫 사용일, 정산서는 최종 사용일
   const C = (label, desc, ok) => ({ label, desc, ok, cnt: 0, amt: 0, rows: [] });
   const cats = {
     same:    C('일치', '', true),
     rate:    C('지난달에 보낸 쿠폰', '지난달 보내고 이번 달 쓴 쿠폰 — 공급사는 보낸 달 할인율로, 늄픽은 발송내역 공급단가로 계산해요', true),
     ret:     C('반품', '공급사가 반품 처리한 쿠폰 — 원래 사용 건과 반품 건이 같이 빠져요', true),
-    dup:     C('이미 다른 달에 정산됨', '늄픽에서 다른 달 정산으로 고정된 쿠폰을 공급사가 이번 달에 또 청구 — 공급사에 문의', false),
-    month:   C('사용한 달이 다름', '공급사는 이번 달 사용, 늄픽은 다른 달 사용 — 자동 고정 조건(금액권·공급사가 먼저 사용)에 안 맞음. KT 사이트 사용 이력 확인 후 고정', false),
+    dup:     C('이미 다른 달에 정산됨', mst ? '늄픽에서 다른 달 정산으로 고정된 쿠폰 — 이번 달 정산서에서 교환·교환 취소 합계가 0원이면 정상, 금액이 남으면 이중 청구라 미스틱에 문의'
+      : '늄픽에서 다른 달 정산으로 고정된 쿠폰을 공급사가 이번 달에 또 청구 — 공급사에 문의', false),
+    month:   C('사용한 달이 다름', mst ? '고객이 사용 → 취소 → 재사용한 쿠폰 — 늄픽은 첫 사용일, 미스틱은 최종 사용일. 지난달 미스틱 정산서에서 합계 0원이거나 내역이 없으면 이번 달로 고정'
+      : '공급사는 이번 달 사용, 늄픽은 다른 달 사용 — 자동 고정 조건(금액권·공급사가 먼저 사용)에 안 맞음. KT 사이트 사용 이력 확인 후 고정', false),
     ourOnly: C('늄픽에만 있음', '늄픽은 이번 달 사용인데 공급사 정산서에서 못 찾은 쿠폰 — 지난달 정산서를 올리면 그 달로 자동 고정될 수 있어요', false),
-    supOnly: C('공급사에만 있음', '공급사 정산서엔 있는데 늄픽 사용 내역에서 못 찾은 쿠폰 — KT 사이트 사용 이력 확인 후 고정', false),
+    supOnly: C('공급사에만 있음', '공급사 정산서엔 있는데 늄픽 사용 내역에서 못 찾은 쿠폰 — ' + (mst ? '미스틱에 사용 이력 확인 후 고정' : 'KT 사이트 사용 이력 확인 후 고정'), false),
     zero:    C('공급사가 0원 처리', '공급사 정산서에 0원으로 찍힌 쿠폰 — 공급사에 문의', false),
     price:   C('1건 금액이 다름', '이번 달 보낸 쿠폰인데 금액이 달라요 — 상품 공급가 등록 확인', false),
   };

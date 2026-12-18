@@ -123,6 +123,36 @@
       .modal-wrap > div { width: calc(100vw - 24px) !important; max-width: calc(100vw - 24px) !important; max-height: calc(100dvh - 24px); overflow: auto; }
       canvas { max-width: 100% !important; }
     }
+
+    /* ── 주간보고 (weekly) ── */
+    .wk-card { background:white; border-radius:16px; border:1px solid #e8ecf0; box-shadow:0 1px 4px rgba(0,0,0,0.04); margin-bottom:18px; overflow:hidden; }
+    .wk-sec-head { display:flex; align-items:center; justify-content:space-between; padding:16px 22px; cursor:pointer; user-select:none; background:white; transition:background 0.12s; }
+    .wk-sec-head:hover { background:#fafbfc; }
+    .wk-sec-title { font-size:15px; font-weight:700; color:#0f172a; display:flex; align-items:center; gap:8px; }
+    .wk-sec-sub { font-size:12px; color:#94a3b8; font-weight:400; margin-left:6px; }
+    .wk-sec-body { padding:0 22px 20px; border-top:1px solid #f1f5f9; }
+    .wk-arrow { font-size:11px; color:#94a3b8; transition:transform 0.15s; display:inline-block; width:14px; text-align:center; }
+    .wk-tbl { width:100%; border-collapse:collapse; font-size:12.5px; }
+    .wk-tbl th { background:#f8fafc; color:#475569; font-weight:600; padding:9px 10px; border-bottom:1.5px solid #e2e8f0; white-space:nowrap; text-align:right; }
+    .wk-tbl th:first-child, .wk-tbl td:first-child { text-align:left; position:sticky; left:0; z-index:2; }
+    .wk-tbl th:first-child { z-index:3; background:#f8fafc; }
+    .wk-tbl td { padding:8px 10px; border-bottom:1px solid #f1f5f9; text-align:right; font-variant-numeric:tabular-nums; white-space:nowrap; color:#1e293b; background:white; }
+    .wk-tbl tr.wk-row-group td { background:#f8fafc; font-weight:700; color:#0f172a; }
+    .wk-tbl tr.wk-row-total td { background:#eef2ff; font-weight:700; color:#1e1b4b; border-top:1.5px solid #c7d2fe; border-bottom:1.5px solid #c7d2fe; }
+    .wk-tbl tr.wk-row-sub td:first-child { padding-left:24px; color:#334155; }
+    .wk-tbl tbody tr:hover td { background:#f8fafc; }
+    .wk-tbl tbody tr.wk-row-total:hover td { background:#e0e7ff; }
+    .wk-up { color:#dc2626; font-weight:600; }
+    .wk-dn { color:#2563eb; font-weight:600; }
+    .wk-flat { color:#94a3b8; }
+    .wk-chip { display:inline-flex; align-items:center; gap:5px; padding:4px 10px; border-radius:20px; border:1px solid #e2e8f0; font-size:12px; color:#334155; background:white; cursor:pointer; user-select:none; transition:all 0.12s; }
+    .wk-chip.on { border-color:#c7d2fe; background:#eef2ff; color:#3730a3; font-weight:600; }
+    .wk-chip input { accent-color:#4f46e5; cursor:pointer; margin:0; }
+    .wk-kpi { background:white; border:1px solid #e8ecf0; border-radius:14px; padding:16px 18px; }
+    .wk-btn { border:1px solid #e2e8f0; background:white; color:#334155; border-radius:8px; padding:6px 12px; font-size:12px; font-weight:600; cursor:pointer; transition:all 0.12s; }
+    .wk-btn:hover { background:#f8fafc; border-color:#cbd5e1; }
+    .wk-btn-pri { background:#4f46e5; border-color:#4f46e5; color:white; }
+    .wk-btn-pri:hover { background:#4338ca; border-color:#4338ca; }
   </style>
 </head>
 <body>
@@ -145,6 +175,10 @@
       <button id="tab-trend" onclick="switchTab('trend')"
         style="padding:6px 16px; border-radius:8px; font-size:13px; font-weight:500; border:none; cursor:pointer; background:transparent; color:#64748b;">
         📈 트렌드 분석
+      </button>
+      <button id="tab-weekly" onclick="switchTab('weekly')"
+        style="padding:6px 16px; border-radius:8px; font-size:13px; font-weight:500; border:none; cursor:pointer; background:transparent; color:#64748b;">
+        📋 주간보고
       </button>
       <button id="tab-products" onclick="switchTab('products')"
         style="padding:6px 16px; border-radius:8px; font-size:13px; font-weight:500; border:none; cursor:pointer; background:transparent; color:#64748b;">
@@ -1450,6 +1484,169 @@
 </div>
 
 <!-- ══════════════════════════════════════
+     PANEL: 주간보고 (pinList 기반)
+══════════════════════════════════════ -->
+<div id="panel-weekly" class="tab-panel" style="display:none; max-width:1400px; margin:0 auto; padding:28px 24px;">
+
+  <!-- 업로드 화면 -->
+  <div id="weekly-upload-wrap">
+    <div id="weekly-upload-area" onclick="document.getElementById('weekly-file').click()"
+      style="border:2px dashed #a5b4fc; border-radius:16px; padding:72px 36px; text-align:center; background:white; cursor:pointer; transition:all 0.2s;">
+      <div style="font-size:40px; margin-bottom:14px;">📋</div>
+      <div style="font-size:16px; font-weight:700; color:#0f172a; margin-bottom:8px;">발송내역(pinList) 엑셀 파일을 드래그하거나 클릭하세요</div>
+      <div style="font-size:13px; color:#64748b; margin-bottom:6px;">여러 달 파일을 한 번에 선택하거나, 매주 최신 파일만 추가로 합칠 수 있습니다</div>
+      <div style="font-size:12px; color:#94a3b8;">거래번호(매체 자동 구분) · 브랜드명 · 공급사상품코드 · 정상가 · 발신번호 · 쿠폰상태 · 발송요청시간 기반</div>
+      <input type="file" id="weekly-file" accept=".xlsx,.xls" multiple style="display:none" onchange="wkHandleFiles(event, false)">
+    </div>
+  </div>
+
+  <!-- 대시보드 컨텐츠 -->
+  <div id="weekly-content" style="display:none;">
+
+    <!-- 상단 컨트롤 바 -->
+    <div class="wk-card" style="padding:16px 20px; overflow:visible;">
+      <div style="display:flex; flex-wrap:wrap; align-items:center; gap:12px; justify-content:space-between;">
+        <div style="display:flex; flex-wrap:wrap; align-items:center; gap:12px;">
+          <div style="display:flex; align-items:center; gap:6px;">
+            <span style="font-size:11px; font-weight:700; color:#64748b;">기준 주차</span>
+            <select id="wk-base-week" onchange="wkRender()"
+              style="border:1px solid #cbd5e1; border-radius:8px; padding:6px 10px; font-size:12.5px; font-weight:600; color:#0f172a; background:white; outline:none;"></select>
+          </div>
+          <div style="display:flex; align-items:center; gap:6px;">
+            <span style="font-size:11px; font-weight:700; color:#64748b;">표시 기간</span>
+            <select id="wk-span-weeks" onchange="wkRender()"
+              style="border:1px solid #cbd5e1; border-radius:8px; padding:6px 10px; font-size:12.5px; color:#334155; background:white; outline:none;">
+              <option value="26" selected>최근 6개월 (26주)</option>
+              <option value="13">최근 3개월 (13주)</option>
+              <option value="52">최근 1년 (52주)</option>
+              <option value="999">보유 전체</option>
+            </select>
+          </div>
+          <span id="wk-data-info" style="font-size:12px; color:#64748b;"></span>
+        </div>
+
+        <div style="display:flex; flex-wrap:wrap; align-items:center; gap:8px;">
+          <button type="button" class="wk-btn" onclick="wkToggleAllSections(true)">전체 펼치기</button>
+          <button type="button" class="wk-btn" onclick="wkToggleAllSections(false)">전체 접기</button>
+          <button type="button" class="wk-btn" onclick="document.getElementById('weekly-add-file').click()" title="새 주차 발송내역 파일을 기존 데이터에 합칩니다">+ 파일 추가</button>
+          <input type="file" id="weekly-add-file" accept=".xlsx,.xls" multiple style="display:none" onchange="wkHandleFiles(event, true)">
+          <button type="button" class="wk-btn wk-btn-pri" onclick="wkExportExcel()">엑셀 저장</button>
+          <button type="button" id="lock-btn-weekly" class="lock-btn" onclick="toggleLock('weekly')">🔓 편집</button>
+          <button type="button" class="wk-btn" onclick="wkReset()" style="color:#94a3b8;">초기화</button>
+        </div>
+      </div>
+
+      <!-- 매체 선택 필터 -->
+      <div style="margin-top:14px; padding-top:12px; border-top:1px solid #f1f5f9;">
+        <div style="display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:8px; margin-bottom:8px;">
+          <div style="display:flex; align-items:center; gap:8px;">
+            <span style="font-size:12px; font-weight:700; color:#334155;">매체 선택</span>
+            <span style="font-size:11px; color:#94a3b8;">체크 해제한 매체는 표에서 숨기며, 전체 합계는 그대로 유지됩니다</span>
+          </div>
+          <div style="display:flex; gap:6px;">
+            <button type="button" class="wk-btn" style="padding:3px 10px; font-size:11px;" onclick="wkSetAllMedias(true)">전체 선택</button>
+            <button type="button" class="wk-btn" style="padding:3px 10px; font-size:11px;" onclick="wkSetAllMedias(false)">전체 해제</button>
+          </div>
+        </div>
+        <div id="wk-media-chips" style="display:flex; flex-wrap:wrap; gap:6px;"></div>
+      </div>
+    </div>
+
+    <!-- 섹션 1: 전체 동향 -->
+    <div class="wk-card">
+      <div class="wk-sec-head" onclick="wkToggleSec('overview')">
+        <div class="wk-sec-title">
+          <span id="wk-arrow-overview" class="wk-arrow">▼</span>
+          <span>1. 전체 동향</span>
+          <span id="wk-sub-overview" class="wk-sec-sub"></span>
+        </div>
+      </div>
+      <div id="wk-body-overview" class="wk-sec-body">
+        <div id="wk-kpis" style="display:grid; grid-template-columns:repeat(4,1fr); gap:14px; margin:16px 0;"></div>
+        <div style="position:relative; height:230px; margin-bottom:16px;"><canvas id="wk-overview-chart"></canvas></div>
+        <div id="wk-overview-table" style="overflow-x:auto;"></div>
+      </div>
+    </div>
+
+    <!-- 섹션 2: 매체별 거래금액 -->
+    <div class="wk-card">
+      <div class="wk-sec-head" onclick="wkToggleSec('media-amt')">
+        <div class="wk-sec-title">
+          <span id="wk-arrow-media-amt" class="wk-arrow">▼</span>
+          <span>2. 매체별 거래금액</span>
+          <span id="wk-sub-media-amt" class="wk-sec-sub"></span>
+        </div>
+      </div>
+      <div id="wk-body-media-amt" class="wk-sec-body">
+        <div id="wk-media-amt-table" style="overflow-x:auto; margin-top:14px;"></div>
+      </div>
+    </div>
+
+    <!-- 섹션 3: 매체별 주문 수 (주문자 분석 포함) -->
+    <div class="wk-card">
+      <div class="wk-sec-head" onclick="wkToggleSec('media-ord')">
+        <div class="wk-sec-title">
+          <span id="wk-arrow-media-ord" class="wk-arrow">▼</span>
+          <span>3. 매체별 주문 수 · 주문자 분석</span>
+          <span id="wk-sub-media-ord" class="wk-sec-sub"></span>
+        </div>
+      </div>
+      <div id="wk-body-media-ord" class="wk-sec-body">
+        <div style="font-size:12px; color:#64748b; margin:12px 0 10px;">
+          같은 사람이 여러 번 주문해도 <strong>주문자 수</strong>는 1명으로 집계됩니다. 매체 행의 <strong>[주문자 상세]</strong>를 누르면 주문자별 주문 횟수·총 구매 수량·평균 구매금액을 확인할 수 있습니다.
+        </div>
+        <div id="wk-media-ord-table" style="overflow-x:auto;"></div>
+      </div>
+    </div>
+
+    <!-- 섹션 4: 브랜드 TOP 5 -->
+    <div class="wk-card">
+      <div class="wk-sec-head" onclick="wkToggleSec('brand')">
+        <div class="wk-sec-title">
+          <span id="wk-arrow-brand" class="wk-arrow">▼</span>
+          <span>4. 브랜드 TOP 5</span>
+          <span id="wk-sub-brand" class="wk-sec-sub"></span>
+        </div>
+      </div>
+      <div id="wk-body-brand" class="wk-sec-body">
+        <div id="wk-brand-table" style="overflow-x:auto; margin-top:14px;"></div>
+      </div>
+    </div>
+
+  </div>
+</div>
+
+<!-- 주간보고 주문자별 상세 조회 모달 -->
+<div id="wk-orderer-modal" class="modal-wrap"
+  style="display:none; position:fixed; inset:0; z-index:60; background:rgba(15,23,42,0.45); align-items:center; justify-content:center;"
+  onclick="if(event.target===this) wkCloseOrdererModal()">
+  <div style="background:white; border-radius:16px; width:100%; max-width:860px; margin:16px; overflow:hidden; max-height:86vh; display:flex; flex-direction:column; box-shadow:0 20px 60px rgba(0,0,0,0.2);">
+    <div style="padding:18px 22px; border-bottom:1px solid #f1f5f9; display:flex; align-items:center; justify-content:space-between; gap:12px;">
+      <div>
+        <div id="wk-om-title" style="font-size:15px; font-weight:700; color:#0f172a;"></div>
+        <div id="wk-om-sub" style="font-size:12px; color:#64748b; margin-top:3px;"></div>
+      </div>
+      <div style="display:flex; align-items:center; gap:8px;">
+        <select id="wk-om-scope" onchange="wkRenderOrdererModal()"
+          style="border:1px solid #cbd5e1; border-radius:8px; padding:5px 9px; font-size:12px; color:#334155;">
+          <option value="week">기준 주차</option>
+          <option value="span">선택 기간 전체</option>
+        </select>
+        <select id="wk-om-sort" onchange="wkRenderOrdererModal()"
+          style="border:1px solid #cbd5e1; border-radius:8px; padding:5px 9px; font-size:12px; color:#334155;">
+          <option value="amt">총 구매금액순</option>
+          <option value="orders">주문 횟수순</option>
+          <option value="qty">총 구매수량순</option>
+        </select>
+        <button type="button" onclick="wkCloseOrdererModal()"
+          style="background:none; border:none; font-size:22px; color:#94a3b8; cursor:pointer; line-height:1;">&times;</button>
+      </div>
+    </div>
+    <div id="wk-om-body" style="overflow-y:auto; flex:1; padding:0;"></div>
+  </div>
+</div>
+
+<!-- ══════════════════════════════════════
      DETAIL MODAL
 ══════════════════════════════════════ -->
 <div id="modal" class="modal-wrap"
@@ -1663,7 +1860,7 @@ function switchTab(tab) {
   document.querySelectorAll('.tab-panel').forEach(p => p.style.display = 'none');
   document.getElementById('panel-' + tab).style.display = 'block';
 
-  ['sales','products','media','trend','register','cs','settle'].forEach(t => {
+  ['sales','products','media','trend','weekly','register','cs','settle'].forEach(t => {
     const btn = document.getElementById('tab-' + t);
     if (!btn) return;
     if (t === tab) {
@@ -1675,6 +1872,7 @@ function switchTab(tab) {
     }
   });
   if (tab === 'trend') initTrendTab();
+  if (tab === 'weekly') wkInitTab();
 }
 
 // ════════════════════════════════════════════════════
@@ -1912,14 +2110,15 @@ const _SK = {
   ium:      { lock:'np_lock_ium' },
   settle:   { lock:'np_lock_settle' },
   cs:       { lock:'np_lock_cs' },
+  weekly:   { lock:'np_lock_weekly' },
 };
 
 function openDB() {
   return new Promise((resolve, reject) => {
-    const req = indexedDB.open('nyumpick', 4); // v3: 정산(settle), v4: CS관리(cs) 저장소 추가
+    const req = indexedDB.open('nyumpick', 5); // v3: 정산(settle), v4: CS관리(cs), v5: 주간보고(weekly)
     req.onupgradeneeded = e => {
       const db = e.target.result;
-      ['sales','products','media','ium','settle','cs'].forEach(s => {
+      ['sales','products','media','ium','settle','cs','weekly'].forEach(s => {
         if (!db.objectStoreNames.contains(s)) db.createObjectStore(s);
       });
     };
@@ -1957,7 +2156,7 @@ async function clearDB(tab) {
 
 function isLocked(tab) { return localStorage.getItem(_SK[tab].lock) === '1'; }
 
-const _TAB_LABELS = { sales:'매출', products:'상품', media:'매체', ium:'이음기프트', settle:'정산', cs:'CS' };
+const _TAB_LABELS = { sales:'매출', products:'상품', media:'매체', ium:'이음기프트', settle:'정산', cs:'CS', weekly:'주간보고' };
 window.addEventListener('beforeunload', e => {
   const locked = Object.keys(_SK).filter(isLocked);
   if (locked.length === 0) return;
@@ -2001,6 +2200,9 @@ async function saveToStorage(tab) {
       const info = id => document.getElementById(id).innerHTML;
       await saveDB('settle', { pins: _stPins, dup: _stDup, stmts: _stStmts, pinName: _stPinName, md: _mdRows, mdName: _mdFileName,
         info: { md: info('md-file-info') } });
+    } else if (tab === 'weekly') {
+      if (!_wkRows.length) { alert('저장할 데이터가 없습니다.'); return false; }
+      await saveDB('weekly', _wkRows);
     }
     return true;
   } catch(e) {
@@ -2013,8 +2215,8 @@ async function autoSaveIfLocked(tab) {
   if (isLocked(tab)) await saveToStorage(tab);
 }
 
-const _TAB_ICONS = { sales:'📊', products:'📦', media:'📺', ium:'🏢', settle:'💰', cs:'☎️' };
-const _TAB_NAMES = { sales:'판매 분석', products:'상품 현황', media:'매체 상품현황', ium:'이음기프트 기업분석', settle:'정산', cs:'CS관리' };
+const _TAB_ICONS = { sales:'📊', products:'📦', media:'📺', ium:'🏢', settle:'💰', cs:'☎️', weekly:'📋' };
+const _TAB_NAMES = { sales:'판매 분석', products:'상품 현황', media:'매체 상품현황', ium:'이음기프트 기업분석', settle:'정산', cs:'CS관리', weekly:'주간보고' };
 
 function updateLockBtn(tab, locked) {
   const btn = document.getElementById('lock-btn-' + tab);
@@ -2123,6 +2325,18 @@ async function loadFromStorage() {
         updateLockBtn('settle', true);
       }
     } catch(e) { localStorage.removeItem(_SK.settle.lock); }
+  }
+
+  // 주간보고
+  if (isLocked('weekly')) {
+    try {
+      const data = await loadDB('weekly');
+      if (data && data.length) {
+        _wkRows = data;
+        wkOnDataReady();
+        updateLockBtn('weekly', true);
+      }
+    } catch(e) { localStorage.removeItem(_SK.weekly.lock); }
   }
 }
 // 매체별 공급사 구성 복사 — 맨 위에 조회기간
@@ -8334,6 +8548,731 @@ document.addEventListener('click', e => {
 document.addEventListener('keydown', e => { if (e.key === 'Escape') _dpClose(); });
 window.addEventListener('resize', _dpClose);
 window.addEventListener('scroll', _dpClose, true);
+
+// ════════════════════════════════════════════════════
+//  WEEKLY REPORT TAB (pinList 기반 주간보고 대시보드)
+// ════════════════════════════════════════════════════
+let _wkRows = [];              // 정규화된 발송내역 행 목록 (중복 제거·취소 제외)
+let _wkSelectedMedias = null;  // null이면 전체 선택, Set이면 체크된 매체 표시명
+let _wkChart = null;
+let _wkLastSnap = null;        // 엑셀 내보내기·상세 모달용 최신 계산 스냅샷
+let _wkModalMedia = null;      // 주문자 상세 모달에서 보고 있는 매체명
+
+// 날짜(Date) -> 해당 주 월요일 YYYY-MM-DD
+function _wkMondayOf(d) {
+  const dt = new Date(d.getFullYear(), d.getMonth(), d.getDate());
+  const day = dt.getDay();
+  const diff = day === 0 ? -6 : 1 - day;
+  dt.setDate(dt.getDate() + diff);
+  return `${dt.getFullYear()}-${pad2(dt.getMonth() + 1)}-${pad2(dt.getDate())}`;
+}
+function _wkAddDays(ymd, days) {
+  const [y, m, d] = ymd.split('-').map(Number);
+  const dt = new Date(y, m - 1, d + days);
+  return `${dt.getFullYear()}-${pad2(dt.getMonth() + 1)}-${pad2(dt.getDate())}`;
+}
+function _wkLabel(ymd, multiYear) {
+  const [y, m, d] = ymd.split('-').map(Number);
+  return multiYear ? `${String(y).slice(2)}.${m}/${d}` : `${m}월 ${d}일`;
+}
+function _wkRangeLabel(ymd) {
+  const end = _wkAddDays(ymd, 6);
+  return `${ymd} ~ ${end}`;
+}
+
+// 거래번호에서 매체 코드 추출 (예: cnwalk_2026121816_22b0236c -> cnwalk, md_wooribugo_2026... -> md_wooribugo)
+function _wkMediaCodeOf(r) {
+  const tx = String(col(r, '거래번호') || '').trim();
+  if (tx) {
+    const m = tx.match(/^([a-zA-Z0-9_]+?)_\d{6,}/);
+    if (m) return m[1];
+  }
+  const mc = String(col(r, '매체명') || '').trim();
+  return mc || '(기타)';
+}
+
+// 공급사 자동 판별 (G 시작 -> KT, 000 시작 -> MST)
+function _wkSupplierOf(r) {
+  const sc = String(col(r, '공급사상품코드', '공급사발급코드') || '').trim().toUpperCase();
+  if (sc.startsWith('G')) return 'KT';
+  if (sc.startsWith('000')) return 'MST';
+  return String(col(r, '공급사') || '').trim() || '기타';
+}
+
+// 주문자 식별키 및 안전한 마스킹 표시
+function _wkOrdererInfo(r) {
+  const rawPhone = String(col(r, '발신번호', '주문자연락처', '회신번호') || '').replace(/[^0-9]/g, '');
+  const corp = String(col(r, '기업명(이음)', '기업명') || '').trim();
+  const uname = String(col(r, '주문자명(기온)', '주문자명', '주문자') || '').trim();
+  const ono = String(col(r, '주문번호') || '').trim();
+  const key = rawPhone || corp || uname || ono || '(미상)';
+  let label = '';
+  if (corp) {
+    label = corp + (rawPhone.length >= 4 ? ` (${rawPhone.slice(-4)})` : '');
+  } else if (rawPhone.length >= 9) {
+    label = `${rawPhone.slice(0, 3)}-****-${rawPhone.slice(-4)}`;
+    if (uname) label = `${_wkMaskName(uname)} (${label})`;
+  } else if (uname) {
+    label = _wkMaskName(uname);
+  } else {
+    label = key.length > 10 ? key.slice(0, 4) + '****' + key.slice(-4) : key;
+  }
+  return { key, label };
+}
+function _wkMaskName(name) {
+  const s = String(name || '').trim();
+  if (s.length <= 1) return s;
+  if (s.length === 2) return s[0] + '*';
+  return s[0] + '*'.repeat(s.length - 2) + s[s.length - 1];
+}
+
+// pinList(또는 orderList) 1행 -> 경량 정규화 객체
+function _wkNormalizeRow(r, idx) {
+  const st = String(col(r, '쿠폰상태', '주문상태') || '').trim();
+  const cancelled = st.includes('취소');
+  const d = toDate(col(r, '발송요청시간', '주문일시', '발송일시'));
+  if (!d) return null;
+  const ymd = fmtDate(d);
+  const w = _wkMondayOf(d);
+  const mc = _wkMediaCodeOf(r);
+  const brand = String(col(r, '브랜드명', '브랜드', '교환처') || '').trim() || '(브랜드없음)';
+  const sup = _wkSupplierOf(r);
+  const q = safeNum(col(r, '수량')) || 1;
+  const np = safeNum(col(r, '정상가', '소비자가'));
+  const amt = np > 0 ? np * q : (safeNum(col(r, '거래금액', '매출액')) || safeNum(col(r, '판매단가')) * q);
+  const ono = String(col(r, '주문번호') || '').trim() || `row_${idx}`;
+  const pinNo = String(col(r, '쿠폰번호') || '').trim();
+  const txNo = String(col(r, '거래번호') || '').trim();
+  const dedupKey = pinNo || (txNo ? `${txNo}_${ono}` : `${ono}_${idx}`);
+  const used = st.includes('사용') ? 1 : 0;
+  const ord = _wkOrdererInfo(r);
+  return { k: dedupKey, o: ono, m: mc, b: brand, s: sup, a: Math.round(amt), q, d: ymd, w, u: used, c: cancelled ? 1 : 0, ok: ord.key, ol: ord.label };
+}
+
+// 파일 업로드 (replace or merge)
+function wkHandleFiles(ev, isMerge) {
+  const files = Array.from(ev.target.files || []);
+  ev.target.value = '';
+  if (!files.length) return;
+  return _withLoading(isMerge ? '발송내역 추가 합치는 중…' : '발송내역 불러오는 중…', () => _wkLoadFiles(files, isMerge));
+}
+
+async function _wkLoadFiles(files, isMerge) {
+  try {
+    const map = new Map();
+    if (isMerge) _wkRows.forEach(r => map.set(r.k, r));
+    let rawCount = 0, dupSkipped = 0, cancelSkipped = 0;
+
+    for (const file of files) {
+      const raw = await parseExcel(file);
+      rawCount += raw.length;
+      for (let i = 0; i < raw.length; i++) {
+        const nr = _wkNormalizeRow(raw[i], i);
+        if (!nr) continue;
+        const prev = map.get(nr.k);
+        if (prev) {
+          dupSkipped++;
+          // 최신 파일/사용·취소 상태 우선 반영
+          if (nr.c) { map.delete(nr.k); cancelSkipped++; continue; }
+          if (nr.u && !prev.u) map.set(nr.k, nr);
+          continue;
+        }
+        if (nr.c) { cancelSkipped++; continue; }
+        map.set(nr.k, nr);
+      }
+    }
+    _wkRows = Array.from(map.values());
+    if (!_wkRows.length) {
+      alert('유효한 발송내역 데이터가 없습니다. 발송요청시간(또는 주문일시) 컬럼을 확인해주세요.');
+      return;
+    }
+    await autoSaveIfLocked('weekly');
+    wkOnDataReady();
+    _regToast(`파일 ${files.length}개 로드 · 유효 ${_wkRows.length.toLocaleString()}건 (중복 ${dupSkipped.toLocaleString()} · 취소 ${cancelSkipped.toLocaleString()} 제외)`);
+  } catch (e) {
+    alert('파일 읽기 오류: ' + e.message);
+  }
+}
+
+function wkInitTab() {
+  if (_wkRows.length) {
+    wkOnDataReady();
+  }
+}
+
+function wkReset() {
+  if (_wkRows.length && !confirm('주간보고 데이터를 초기화할까요?')) return;
+  _wkRows = [];
+  _wkSelectedMedias = null;
+  _wkLastSnap = null;
+  localStorage.removeItem(_SK.weekly.lock);
+  clearDB('weekly').catch(() => {});
+  updateLockBtn('weekly', false);
+  document.getElementById('weekly-upload-wrap').style.display = '';
+  document.getElementById('weekly-content').style.display = 'none';
+  if (_wkChart) { _wkChart.destroy(); _wkChart = null; }
+}
+
+// 매체 그룹 구조 생성 (SHEET_GROUPS 기준 + 데이터에만 있는 신규 매체 자동 포함)
+function _wkBuildMediaSchema(rows) {
+  const knownCodes = new Set();
+  const groups = SHEET_GROUPS.map(g => {
+    const subRows = g.rows.filter(([, cs]) => cs && cs.length).map(([name, cs]) => {
+      cs.forEach(c => knownCodes.add(c));
+      return { name, codes: [...cs] };
+    });
+    if (g.codes) {
+      g.codes.forEach(c => knownCodes.add(c));
+      if (!subRows.length) subRows.push({ name: g.name, codes: [...g.codes] });
+    }
+    return { name: g.name, rows: subRows };
+  });
+
+  // 데이터에 등장했지만 SHEET_GROUPS에 없는 매체 코드 자동 편입
+  const extraCodes = new Set();
+  rows.forEach(r => { if (r.m && !knownCodes.has(r.m)) extraCodes.add(r.m); });
+  extraCodes.forEach(code => {
+    const cat = _mediaCatOf(code);
+    const gName = cat === '부고답례몰' ? '부고' : cat === '웨딩답례몰' ? '웨딩' : cat === '자체몰' ? '이음기프트' : 'API';
+    const grp = groups.find(g => g.name === gName) || groups[groups.length - 1];
+    grp.rows.push({ name: MEDIA_MAP[code] || code, codes: [code] });
+  });
+
+  const codeToRowName = new Map();
+  groups.forEach(g => g.rows.forEach(sr => sr.codes.forEach(c => codeToRowName.set(c, sr.name))));
+  return { groups, codeToRowName };
+}
+
+function wkOnDataReady() {
+  document.getElementById('weekly-upload-wrap').style.display = 'none';
+  document.getElementById('weekly-content').style.display = '';
+
+  const weeks = [...new Set(_wkRows.map(r => r.w))].sort();
+  const sel = document.getElementById('wk-base-week');
+  const prevVal = sel.value;
+  sel.innerHTML = [...weeks].reverse().map(w => `<option value="${w}">${_wkRangeLabel(w)}</option>`).join('');
+  if (prevVal && weeks.includes(prevVal)) sel.value = prevVal;
+
+  const minD = _wkRows.reduce((a, r) => (r.d < a ? r.d : a), _wkRows[0].d);
+  const maxD = _wkRows.reduce((a, r) => (r.d > a ? r.d : a), _wkRows[0].d);
+  document.getElementById('wk-data-info').textContent = `보유 ${minD} ~ ${maxD} · ${weeks.length}주 · ${_wkRows.length.toLocaleString()}건`;
+
+  // 매체 선택 칩 초기화 (최초 1회 전체 선택)
+  const { groups } = _wkBuildMediaSchema(_wkRows);
+  const allNames = groups.flatMap(g => g.rows.map(sr => sr.name));
+  if (_wkSelectedMedias === null) {
+    _wkSelectedMedias = new Set(allNames);
+  } else {
+    // 새로 들어온 매체는 기본 선택
+    allNames.forEach(n => { if (!_wkSelectedMedias._known || !_wkSelectedMedias._known.has(n)) _wkSelectedMedias.add(n); });
+  }
+  _wkSelectedMedias._known = new Set(allNames);
+  _wkRenderMediaChips(groups);
+  wkRender();
+}
+
+function _wkRenderMediaChips(groups) {
+  const wrap = document.getElementById('wk-media-chips');
+  if (!wrap) return;
+  const html = [];
+  groups.forEach(g => {
+    g.rows.forEach(sr => {
+      const on = _wkSelectedMedias.has(sr.name);
+      const esc = sr.name.replace(/'/g, "\\'");
+      html.push(`<label class="wk-chip ${on ? 'on' : ''}">
+        <input type="checkbox" ${on ? 'checked' : ''} onchange="wkToggleMedia('${esc}', this.checked)">
+        <span>${sr.name}</span>
+      </label>`);
+    });
+  });
+  wrap.innerHTML = html.join('');
+}
+
+function wkToggleMedia(name, checked) {
+  if (!_wkSelectedMedias) return;
+  if (checked) _wkSelectedMedias.add(name); else _wkSelectedMedias.delete(name);
+  const { groups } = _wkBuildMediaSchema(_wkRows);
+  _wkRenderMediaChips(groups);
+  wkRender();
+}
+
+function wkSetAllMedias(allOn) {
+  const { groups } = _wkBuildMediaSchema(_wkRows);
+  const allNames = groups.flatMap(g => g.rows.map(sr => sr.name));
+  _wkSelectedMedias = allOn ? new Set(allNames) : new Set();
+  _wkSelectedMedias._known = new Set(allNames);
+  _wkRenderMediaChips(groups);
+  wkRender();
+}
+
+function wkToggleSec(key) {
+  const body = document.getElementById('wk-body-' + key);
+  const arrow = document.getElementById('wk-arrow-' + key);
+  if (!body) return;
+  const open = body.style.display === 'none';
+  body.style.display = open ? '' : 'none';
+  if (arrow) arrow.textContent = open ? '▼' : '▶';
+}
+
+function wkToggleAllSections(open) {
+  ['overview', 'media-amt', 'media-ord', 'brand'].forEach(k => {
+    const body = document.getElementById('wk-body-' + k);
+    const arrow = document.getElementById('wk-arrow-' + k);
+    if (body) body.style.display = open ? '' : 'none';
+    if (arrow) arrow.textContent = open ? '▼' : '▶';
+  });
+}
+
+// 증감률 포맷 (+10% / -5% / -)
+function _wkPctHtml(cur, prev) {
+  if (prev === null || prev === undefined || prev === 0) return '<span class="wk-flat">-</span>';
+  const pct = Math.round(((cur - prev) / prev) * 100);
+  if (pct > 0) return `<span class="wk-up">+${pct}%</span>`;
+  if (pct < 0) return `<span class="wk-dn">${pct}%</span>`;
+  return '<span class="wk-flat">0%</span>';
+}
+function _wkPctPlain(cur, prev) {
+  if (prev === null || prev === undefined || prev === 0) return '-';
+  const pct = Math.round(((cur - prev) / prev) * 100);
+  return (pct > 0 ? '+' : '') + pct + '%';
+}
+function _wkWon(n) { return Math.round(n || 0).toLocaleString() + '원'; }
+function _wkRate(u, q) { return q > 0 ? (u / q * 100).toFixed(1) + '%' : '-'; }
+
+// 4대 비교값 계산 (WoW, MoM, YoY, 직전 4주 평균)
+function _wkCompare4(getVal, baseW, weekSet) {
+  const wWow = _wkAddDays(baseW, -7);
+  const wMom = _wkAddDays(baseW, -28);
+  const wYoy = _wkAddDays(baseW, -364);
+  const prev4 = [-7, -14, -21, -28].map(d => _wkAddDays(baseW, d)).filter(w => weekSet.has(w));
+  const avg4 = prev4.length ? prev4.reduce((s, w) => s + getVal(w), 0) / prev4.length : null;
+  return {
+    wow: weekSet.has(wWow) ? getVal(wWow) : null,
+    mom: weekSet.has(wMom) ? getVal(wMom) : null,
+    yoy: weekSet.has(wYoy) ? getVal(wYoy) : null,
+    avg4,
+  };
+}
+
+function wkRender() {
+  if (!_wkRows.length) return;
+  const baseW = document.getElementById('wk-base-week').value;
+  const spanN = Number(document.getElementById('wk-span-weeks').value) || 26;
+  const allWeeks = [...new Set(_wkRows.map(r => r.w))].sort();
+  const weekSet = new Set(allWeeks);
+  const uptoBase = allWeeks.filter(w => w <= baseW);
+  const shownWeeks = uptoBase.slice(-spanN);
+  const multiYear = new Set(shownWeeks.map(w => w.slice(0, 4))).size > 1;
+  const { groups, codeToRowName } = _wkBuildMediaSchema(_wkRows);
+
+  // 주차별 집계 구조 생성
+  // byWeek[w] = { amt, qty, used, orders:Set, orderers:Set, byMedia:{ [name]:{amt,qty,used,orders:Set,orderers:Set} }, byBrand:{ [b]:{amt,qty,used} } }
+  const byWeek = {};
+  const ensureW = w => byWeek[w] || (byWeek[w] = { amt:0, qty:0, used:0, orders:new Set(), orderers:new Set(), byMedia:{}, byBrand:{} });
+  const ensureM = (wo, m) => wo.byMedia[m] || (wo.byMedia[m] = { amt:0, qty:0, used:0, orders:new Set(), orderers:new Set() });
+  const ensureB = (wo, b) => wo.byBrand[b] || (wo.byBrand[b] = { amt:0, qty:0, used:0 });
+
+  for (let i = 0; i < _wkRows.length; i++) {
+    const r = _wkRows[i];
+    const wo = ensureW(r.w);
+    wo.amt += r.a; wo.qty += r.q; wo.used += r.u ? r.q : 0;
+    wo.orders.add(r.o); wo.orderers.add(r.ok);
+
+    const mName = codeToRowName.get(r.m) || (MEDIA_MAP[r.m] || r.m);
+    const mo = ensureM(wo, mName);
+    mo.amt += r.a; mo.qty += r.q; mo.used += r.u ? r.q : 0;
+    mo.orders.add(r.o); mo.orderers.add(r.ok);
+
+    const bo = ensureB(wo, r.b);
+    bo.amt += r.a; bo.qty += r.q; bo.used += r.u ? r.q : 0;
+  }
+
+  const curW = byWeek[baseW] || { amt:0, qty:0, used:0, orders:new Set(), orderers:new Set(), byMedia:{}, byBrand:{} };
+
+  // ── 1. 전체 동향 ──
+  const totCmp = _wkCompare4(w => (byWeek[w] ? byWeek[w].amt : 0), baseW, weekSet);
+  const qtyCmp = _wkCompare4(w => (byWeek[w] ? byWeek[w].qty / 7 : 0), baseW, weekSet);
+  document.getElementById('wk-sub-overview').textContent = `${_wkRangeLabel(baseW)} 기준 · ${shownWeeks.length}주 추이`;
+
+  document.getElementById('wk-kpis').innerHTML = [
+    {
+      label: '기준 주 총 거래금액',
+      val: _wkWon(curW.amt),
+      sub: `전주 ${_wkPctHtml(curW.amt, totCmp.wow)} · 전월 ${_wkPctHtml(curW.amt, totCmp.mom)} · 4주평균 ${_wkPctHtml(curW.amt, totCmp.avg4)}`
+    },
+    {
+      label: '일 평균 발송 수',
+      val: Math.round(curW.qty / 7).toLocaleString() + '건/일',
+      sub: `주간 총 ${curW.qty.toLocaleString()}개 · 전주 ${_wkPctHtml(curW.qty / 7, qtyCmp.wow)}`
+    },
+    {
+      label: '주문자 수 / 주문 건수',
+      val: `${curW.orderers.size.toLocaleString()}명 / ${curW.orders.size.toLocaleString()}건`,
+      sub: `1인당 ${curW.orderers.size ? (curW.orders.size / curW.orderers.size).toFixed(1) : '0.0'}회 · 1인당 ${_wkWon(curW.orderers.size ? curW.amt / curW.orderers.size : 0)}`
+    },
+    {
+      label: '교환율 (사용률)',
+      val: _wkRate(curW.used, curW.qty),
+      sub: `사용 ${curW.used.toLocaleString()}개 / 발송 ${curW.qty.toLocaleString()}개`
+    }
+  ].map(k => `<div class="wk-kpi">
+    <div style="font-size:11.5px; color:#64748b; font-weight:600; margin-bottom:6px;">${k.label}</div>
+    <div style="font-size:20px; font-weight:800; color:#0f172a; font-variant-numeric:tabular-nums;">${k.val}</div>
+    <div style="font-size:11.5px; color:#64748b; margin-top:6px;">${k.sub}</div>
+  </div>`).join('');
+
+  // 전체 동향 차트
+  if (_wkChart) _wkChart.destroy();
+  const ctx = document.getElementById('wk-overview-chart');
+  _wkChart = new Chart(ctx, {
+    type: 'bar',
+    data: {
+      labels: shownWeeks.map(w => _wkLabel(w, multiYear)),
+      datasets: [
+        {
+          type: 'bar', label: '주간 거래금액',
+          data: shownWeeks.map(w => byWeek[w] ? byWeek[w].amt : 0),
+          backgroundColor: shownWeeks.map(w => w === baseW ? '#4f46e5' : '#c7d2fe'),
+          borderRadius: 4, yAxisID: 'y'
+        },
+        {
+          type: 'line', label: '일 평균 발송 수',
+          data: shownWeeks.map(w => byWeek[w] ? Math.round(byWeek[w].qty / 7) : 0),
+          borderColor: '#0f172a', backgroundColor: '#0f172a', borderWidth: 1.8, pointRadius: 2.5, tension: 0.25, yAxisID: 'y1'
+        }
+      ]
+    },
+    options: {
+      responsive: true, maintainAspectRatio: false,
+      interaction: { mode: 'index', intersect: false },
+      plugins: { legend: { position: 'top', labels: { font: { size: 11 } } } },
+      scales: {
+        x: { grid: { display: false }, ticks: { font: { size: 10 }, maxRotation: 45 } },
+        y: { position: 'left', grid: { color: '#f1f5f9' }, ticks: { font: { size: 10 }, callback: v => fmtAmt(v) } },
+        y1: { position: 'right', grid: { display: false }, ticks: { font: { size: 10 }, callback: v => v.toLocaleString() } }
+      }
+    }
+  });
+
+  // 전체 동향 요약 표 (기준 주차 + 4대 증감률 + 최근 주차들)
+  const recentCols = [...shownWeeks].reverse(); // 최신 주가 왼쪽에 바로 보이도록
+  document.getElementById('wk-overview-table').innerHTML = `
+    <table class="wk-tbl">
+      <thead>
+        <tr>
+          <th style="min-width:130px;">구분 (전체)</th>
+          <th style="background:#eef2ff; color:#3730a3;">기준 주 (${_wkLabel(baseW, multiYear)})</th>
+          <th>전주 (WoW)</th><th>전월 동기 (MoM)</th><th>전년 동기 (YoY)</th><th>직전 4주 평균 (AVG)</th>
+          ${recentCols.slice(1).map(w => `<th>${_wkLabel(w, multiYear)}</th>`).join('')}
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td><strong>총 거래금액</strong></td>
+          <td style="font-weight:700; color:#3730a3;">${_wkWon(curW.amt)}</td>
+          <td>${_wkPctHtml(curW.amt, totCmp.wow)}</td>
+          <td>${_wkPctHtml(curW.amt, totCmp.mom)}</td>
+          <td>${_wkPctHtml(curW.amt, totCmp.yoy)}</td>
+          <td>${_wkPctHtml(curW.amt, totCmp.avg4)}</td>
+          ${recentCols.slice(1).map(w => `<td>${byWeek[w] ? Math.round(byWeek[w].amt).toLocaleString() : '-'}</td>`).join('')}
+        </tr>
+        <tr>
+          <td><strong>일 평균 발송 수</strong></td>
+          <td style="font-weight:700;">${Math.round(curW.qty / 7).toLocaleString()}</td>
+          <td>${_wkPctHtml(curW.qty / 7, qtyCmp.wow)}</td>
+          <td>${_wkPctHtml(curW.qty / 7, qtyCmp.mom)}</td>
+          <td>${_wkPctHtml(curW.qty / 7, qtyCmp.yoy)}</td>
+          <td>${_wkPctHtml(curW.qty / 7, qtyCmp.avg4)}</td>
+          ${recentCols.slice(1).map(w => `<td>${byWeek[w] ? Math.round(byWeek[w].qty / 7).toLocaleString() : '-'}</td>`).join('')}
+        </tr>
+        <tr>
+          <td><strong>교환율 (사용률)</strong></td>
+          <td style="font-weight:700;">${_wkRate(curW.used, curW.qty)}</td>
+          <td colspan="4" style="text-align:center; color:#94a3b8; font-size:11px;">쿠폰상태 ‘사용’ 기준</td>
+          ${recentCols.slice(1).map(w => `<td>${byWeek[w] ? _wkRate(byWeek[w].used, byWeek[w].qty) : '-'}</td>`).join('')}
+        </tr>
+      </tbody>
+    </table>`;
+
+  // ── 2. 매체별 거래금액 (체크 해제 매체 숨김, 전체 합계 유지!) ──
+  const getMediaAmt = (w, name) => (byWeek[w] && byWeek[w].byMedia[name]) ? byWeek[w].byMedia[name].amt : 0;
+  const getGroupAmt = (w, grp) => grp.rows.reduce((s, sr) => s + getMediaAmt(w, sr.name), 0);
+
+  let hiddenCount = 0;
+  const amtRowsHtml = [];
+  const amtExportRows = [];
+
+  groups.forEach(grp => {
+    const visibleSubs = grp.rows.filter(sr => _wkSelectedMedias.has(sr.name));
+    hiddenCount += (grp.rows.length - visibleSubs.length);
+    if (!visibleSubs.length) return;
+
+    const gCur = getGroupAmt(baseW, grp);
+    const gCmp = _wkCompare4(w => getGroupAmt(w, grp), baseW, weekSet);
+    amtRowsHtml.push(`<tr class="wk-row-group">
+      <td>${grp.name}</td>
+      <td>${_wkWon(gCur)}</td>
+      <td>${_wkPctHtml(gCur, gCmp.wow)}</td>
+      <td>${_wkPctHtml(gCur, gCmp.mom)}</td>
+      <td>${_wkPctHtml(gCur, gCmp.yoy)}</td>
+      <td>${_wkPctHtml(gCur, gCmp.avg4)}</td>
+      ${recentCols.slice(1).map(w => `<td>${Math.round(getGroupAmt(w, grp)).toLocaleString()}</td>`).join('')}
+    </tr>`);
+    amtExportRows.push({ 구분: `[${grp.name}]`, 기준주_거래금액: gCur, WoW: _wkPctPlain(gCur, gCmp.wow), MoM: _wkPctPlain(gCur, gCmp.mom), YoY: _wkPctPlain(gCur, gCmp.yoy), 직전4주평균: _wkPctPlain(gCur, gCmp.avg4) });
+
+    visibleSubs.forEach(sr => {
+      const mCur = getMediaAmt(baseW, sr.name);
+      const mCmp = _wkCompare4(w => getMediaAmt(w, sr.name), baseW, weekSet);
+      amtRowsHtml.push(`<tr class="wk-row-sub">
+        <td>${sr.name}</td>
+        <td>${_wkWon(mCur)}</td>
+        <td>${_wkPctHtml(mCur, mCmp.wow)}</td>
+        <td>${_wkPctHtml(mCur, mCmp.mom)}</td>
+        <td>${_wkPctHtml(mCur, mCmp.yoy)}</td>
+        <td>${_wkPctHtml(mCur, mCmp.avg4)}</td>
+        ${recentCols.slice(1).map(w => `<td>${Math.round(getMediaAmt(w, sr.name)).toLocaleString()}</td>`).join('')}
+      </tr>`);
+      amtExportRows.push({ 구분: sr.name, 기준주_거래금액: mCur, WoW: _wkPctPlain(mCur, mCmp.wow), MoM: _wkPctPlain(mCur, mCmp.mom), YoY: _wkPctPlain(mCur, mCmp.yoy), 직전4주평균: _wkPctPlain(mCur, mCmp.avg4) });
+    });
+  });
+
+  // 전체 합계 행 (항상 전체 매체 합계 유지!)
+  amtRowsHtml.push(`<tr class="wk-row-total">
+    <td>전체 합계 (매체 선택 무관 유지)</td>
+    <td>${_wkWon(curW.amt)}</td>
+    <td>${_wkPctHtml(curW.amt, totCmp.wow)}</td>
+    <td>${_wkPctHtml(curW.amt, totCmp.mom)}</td>
+    <td>${_wkPctHtml(curW.amt, totCmp.yoy)}</td>
+    <td>${_wkPctHtml(curW.amt, totCmp.avg4)}</td>
+    ${recentCols.slice(1).map(w => `<td>${byWeek[w] ? Math.round(byWeek[w].amt).toLocaleString() : '0'}</td>`).join('')}
+  </tr>`);
+  amtExportRows.push({ 구분: '전체 합계', 기준주_거래금액: curW.amt, WoW: _wkPctPlain(curW.amt, totCmp.wow), MoM: _wkPctPlain(curW.amt, totCmp.mom), YoY: _wkPctPlain(curW.amt, totCmp.yoy), 직전4주평균: _wkPctPlain(curW.amt, totCmp.avg4) });
+
+  document.getElementById('wk-sub-media-amt').textContent = hiddenCount ? `${hiddenCount}개 매체 숨김 중 (전체 합계 유지)` : '전체 매체 표시 중';
+  document.getElementById('wk-media-amt-table').innerHTML = `
+    <table class="wk-tbl">
+      <thead>
+        <tr>
+          <th style="min-width:170px;">매체</th>
+          <th style="background:#eef2ff; color:#3730a3;">거래금액 (${_wkLabel(baseW, multiYear)})</th>
+          <th>전주 (WoW)</th><th>전월 동기 (MoM)</th><th>전년 동기 (YoY)</th><th>직전 4주 평균 (AVG)</th>
+          ${recentCols.slice(1).map(w => `<th>${_wkLabel(w, multiYear)}</th>`).join('')}
+        </tr>
+      </thead>
+      <tbody>${amtRowsHtml.join('')}</tbody>
+    </table>`;
+
+  // ── 3. 매체별 주문 수 · 주문자 분석 ──
+  const ordRowsHtml = [];
+  const ordExportRows = [];
+  const fmtOrdRow = (label, cls, oCnt, ordCnt, qty, amt, used, clickableName) => {
+    const perOrd = oCnt ? (ordCnt / oCnt).toFixed(1) + '회' : '-';
+    const perQty = oCnt ? (qty / oCnt).toFixed(1).replace(/\.0$/, '') + '개' : '-';
+    const perAmt = oCnt ? _wkWon(amt / oCnt) : '-';
+    const esc = clickableName ? clickableName.replace(/'/g, "\\'") : '';
+    const detailBtn = clickableName
+      ? `<button type="button" class="wk-btn" style="padding:3px 9px; font-size:11px; color:#4f46e5; border-color:#c7d2fe;" onclick="wkOpenOrdererModal('${esc}')">주문자 상세</button>`
+      : '';
+    return `<tr class="${cls}">
+      <td>${label}</td>
+      <td>${oCnt.toLocaleString()}명</td>
+      <td>${ordCnt.toLocaleString()}건</td>
+      <td>${qty.toLocaleString()}개</td>
+      <td>${perOrd}</td>
+      <td>${perQty}</td>
+      <td>${perAmt}</td>
+      <td>${_wkRate(used, qty)}</td>
+      <td style="text-align:center;">${detailBtn}</td>
+    </tr>`;
+  };
+
+  groups.forEach(grp => {
+    const visibleSubs = grp.rows.filter(sr => _wkSelectedMedias.has(sr.name));
+    if (!visibleSubs.length) return;
+    // 그룹 집계 (전체 그룹 기준)
+    const gOrderers = new Set(), gOrders = new Set();
+    let gQty = 0, gAmt = 0, gUsed = 0;
+    grp.rows.forEach(sr => {
+      const m = curW.byMedia[sr.name];
+      if (!m) return;
+      m.orderers.forEach(x => gOrderers.add(x));
+      m.orders.forEach(x => gOrders.add(x));
+      gQty += m.qty; gAmt += m.amt; gUsed += m.used;
+    });
+    ordRowsHtml.push(fmtOrdRow(grp.name, 'wk-row-group', gOrderers.size, gOrders.size, gQty, gAmt, gUsed, null));
+    ordExportRows.push({ 매체: `[${grp.name}]`, 주문자수: gOrderers.size, 주문건수: gOrders.size, 발송수량: gQty, '1인당주문횟수': gOrderers.size ? +(gOrders.size / gOrderers.size).toFixed(1) : 0, '1인당발송수량': gOrderers.size ? +(gQty / gOrderers.size).toFixed(1) : 0, '1인당구매금액': gOrderers.size ? Math.round(gAmt / gOrderers.size) : 0, 교환율: _wkRate(gUsed, gQty) });
+
+    visibleSubs.forEach(sr => {
+      const m = curW.byMedia[sr.name] || { orderers: new Set(), orders: new Set(), qty: 0, amt: 0, used: 0 };
+      ordRowsHtml.push(fmtOrdRow(sr.name, 'wk-row-sub', m.orderers.size, m.orders.size, m.qty, m.amt, m.used, sr.name));
+      ordExportRows.push({ 매체: sr.name, 주문자수: m.orderers.size, 주문건수: m.orders.size, 발송수량: m.qty, '1인당주문횟수': m.orderers.size ? +(m.orders.size / m.orderers.size).toFixed(1) : 0, '1인당발송수량': m.orderers.size ? +(m.qty / m.orderers.size).toFixed(1) : 0, '1인당구매금액': m.orderers.size ? Math.round(m.amt / m.orderers.size) : 0, 교환율: _wkRate(m.used, m.qty) });
+    });
+  });
+
+  ordRowsHtml.push(fmtOrdRow('전체 합계 (매체 선택 무관 유지)', 'wk-row-total', curW.orderers.size, curW.orders.size, curW.qty, curW.amt, curW.used, '__ALL__'));
+  ordExportRows.push({ 매체: '전체 합계', 주문자수: curW.orderers.size, 주문건수: curW.orders.size, 발송수량: curW.qty, '1인당주문횟수': curW.orderers.size ? +(curW.orders.size / curW.orderers.size).toFixed(1) : 0, '1인당발송수량': curW.orderers.size ? +(curW.qty / curW.orderers.size).toFixed(1) : 0, '1인당구매금액': curW.orderers.size ? Math.round(curW.amt / curW.orderers.size) : 0, 교환율: _wkRate(curW.used, curW.qty) });
+
+  document.getElementById('wk-sub-media-ord').textContent = `${_wkRangeLabel(baseW)} 기준 · 주문자 ${curW.orderers.size.toLocaleString()}명`;
+  document.getElementById('wk-media-ord-table').innerHTML = `
+    <table class="wk-tbl">
+      <thead>
+        <tr>
+          <th style="min-width:170px;">매체</th>
+          <th>주문자 수</th>
+          <th>주문 건수</th>
+          <th>발송 수량</th>
+          <th>1인당 주문 횟수</th>
+          <th>1인당 발송 수량</th>
+          <th>1인당 구매금액</th>
+          <th>교환율</th>
+          <th style="text-align:center;">상세 조회</th>
+        </tr>
+      </thead>
+      <tbody>${ordRowsHtml.join('')}</tbody>
+    </table>`;
+
+  // ── 4. 브랜드 TOP 5 ──
+  const topBrands = Object.entries(curW.byBrand)
+    .sort((a, b) => b[1].amt - a[1].amt)
+    .slice(0, 5);
+  const getBrandAmt = (w, b) => (byWeek[w] && byWeek[w].byBrand[b]) ? byWeek[w].byBrand[b].amt : 0;
+
+  const brandExportRows = [];
+  const brandRowsHtml = topBrands.map(([bName, bo], idx) => {
+    const bCmp = _wkCompare4(w => getBrandAmt(w, bName), baseW, weekSet);
+    brandExportRows.push({ 순위: idx + 1, 브랜드: bName, 기준주_거래금액: bo.amt, 발송수량: bo.qty, 교환율: _wkRate(bo.used, bo.qty), WoW: _wkPctPlain(bo.amt, bCmp.wow), MoM: _wkPctPlain(bo.amt, bCmp.mom), YoY: _wkPctPlain(bo.amt, bCmp.yoy), 직전4주평균: _wkPctPlain(bo.amt, bCmp.avg4) });
+    return `<tr>
+      <td><span style="display:inline-block; width:20px; height:20px; border-radius:50%; background:${idx === 0 ? '#eef2ff' : '#f1f5f9'}; color:${idx === 0 ? '#4f46e5' : '#475569'}; font-size:11px; font-weight:700; text-align:center; line-height:20px; margin-right:6px;">${idx + 1}</span><strong>${bName}</strong></td>
+      <td style="font-weight:700; color:#3730a3;">${_wkWon(bo.amt)}</td>
+      <td>${bo.qty.toLocaleString()}개</td>
+      <td>${_wkRate(bo.used, bo.qty)}</td>
+      <td>${_wkPctHtml(bo.amt, bCmp.wow)}</td>
+      <td>${_wkPctHtml(bo.amt, bCmp.mom)}</td>
+      <td>${_wkPctHtml(bo.amt, bCmp.yoy)}</td>
+      <td>${_wkPctHtml(bo.amt, bCmp.avg4)}</td>
+      ${recentCols.slice(1, 13).map(w => `<td>${Math.round(getBrandAmt(w, bName)).toLocaleString()}</td>`).join('')}
+    </tr>`;
+  });
+
+  document.getElementById('wk-sub-brand').textContent = topBrands.length ? `1위 ${topBrands[0][0]} (${_wkWon(topBrands[0][1].amt)})` : '';
+  document.getElementById('wk-brand-table').innerHTML = topBrands.length ? `
+    <table class="wk-tbl">
+      <thead>
+        <tr>
+          <th style="min-width:160px;">브랜드</th>
+          <th style="background:#eef2ff; color:#3730a3;">거래금액 (${_wkLabel(baseW, multiYear)})</th>
+          <th>발송 수량</th><th>교환율</th>
+          <th>전주 (WoW)</th><th>전월 동기 (MoM)</th><th>전년 동기 (YoY)</th><th>직전 4주 평균 (AVG)</th>
+          ${recentCols.slice(1, 13).map(w => `<th>${_wkLabel(w, multiYear)}</th>`).join('')}
+        </tr>
+      </thead>
+      <tbody>${brandRowsHtml.join('')}</tbody>
+    </table>` : '<div style="padding:32px; text-align:center; color:#94a3b8;">브랜드 데이터가 없습니다.</div>';
+
+  _wkLastSnap = { baseW, shownWeeks, codeToRowName, amtExportRows, ordExportRows, brandExportRows, byWeek, curW, totCmp, qtyCmp };
+}
+
+// 주문자별 상세 조회 모달
+function wkOpenOrdererModal(mediaName) {
+  _wkModalMedia = mediaName;
+  document.getElementById('wk-orderer-modal').style.display = 'flex';
+  wkRenderOrdererModal();
+}
+function wkCloseOrdererModal() {
+  document.getElementById('wk-orderer-modal').style.display = 'none';
+}
+function wkRenderOrdererModal() {
+  if (!_wkLastSnap || !_wkModalMedia) return;
+  const scope = document.getElementById('wk-om-scope').value;
+  const sortKey = document.getElementById('wk-om-sort').value;
+  const { baseW, shownWeeks, codeToRowName } = _wkLastSnap;
+  const weekAllowed = scope === 'week' ? new Set([baseW]) : new Set(shownWeeks);
+  const isAll = _wkModalMedia === '__ALL__';
+
+  const byOrderer = new Map();
+  for (let i = 0; i < _wkRows.length; i++) {
+    const r = _wkRows[i];
+    if (!weekAllowed.has(r.w)) continue;
+    const mName = codeToRowName.get(r.m) || (MEDIA_MAP[r.m] || r.m);
+    if (!isAll && mName !== _wkModalMedia) continue;
+    let o = byOrderer.get(r.ok);
+    if (!o) { o = { label: r.ol, orders: new Set(), qty: 0, amt: 0, used: 0 }; byOrderer.set(r.ok, o); }
+    o.orders.add(r.o);
+    o.qty += r.q;
+    o.amt += r.a;
+    o.used += r.u ? r.q : 0;
+  }
+
+  const list = Array.from(byOrderer.values()).map(o => ({
+    label: o.label,
+    ordCnt: o.orders.size,
+    qty: o.qty,
+    amt: o.amt,
+    avgAmt: o.orders.size ? Math.round(o.amt / o.orders.size) : 0,
+    used: o.used
+  })).sort((a, b) => sortKey === 'orders' ? (b.ordCnt - a.ordCnt || b.amt - a.amt) : sortKey === 'qty' ? (b.qty - a.qty || b.amt - a.amt) : (b.amt - a.amt));
+
+  document.getElementById('wk-om-title').textContent = `${isAll ? '전체 매체' : _wkModalMedia} · 주문자별 상세 조회`;
+  document.getElementById('wk-om-sub').textContent = `${scope === 'week' ? _wkRangeLabel(baseW) : `${shownWeeks[0]} ~ ${_wkAddDays(baseW, 6)}`} · 총 ${list.length.toLocaleString()}명 (번호·성명 마스킹)`;
+
+  const topList = list.slice(0, 300);
+  document.getElementById('wk-om-body').innerHTML = topList.length ? `
+    <table class="wk-tbl">
+      <thead>
+        <tr>
+          <th style="width:52px; text-align:center;">순위</th>
+          <th style="text-align:left;">주문자 (마스킹)</th>
+          <th>주문 횟수</th>
+          <th>총 구매 수량</th>
+          <th>총 구매금액</th>
+          <th>평균 구매금액</th>
+          <th>교환율</th>
+        </tr>
+      </thead>
+      <tbody>
+        ${topList.map((o, i) => `<tr>
+          <td style="text-align:center; color:#94a3b8;">${i + 1}</td>
+          <td style="text-align:left; font-weight:600;">${o.label}</td>
+          <td>${o.ordCnt.toLocaleString()}건</td>
+          <td>${o.qty.toLocaleString()}개</td>
+          <td style="font-weight:700; color:#3730a3;">${_wkWon(o.amt)}</td>
+          <td>${_wkWon(o.avgAmt)}</td>
+          <td>${_wkRate(o.used, o.qty)}</td>
+        </tr>`).join('')}
+      </tbody>
+    </table>
+    ${list.length > 300 ? `<div style="padding:12px; text-align:center; font-size:12px; color:#94a3b8;">상위 300명까지 표시 중 (전체 ${list.length.toLocaleString()}명)</div>` : ''}`
+    : '<div style="padding:48px; text-align:center; color:#94a3b8;">해당 기간에 주문자 데이터가 없습니다.</div>';
+}
+
+// 주간보고 엑셀 내보내기
+function wkExportExcel() {
+  if (!_wkLastSnap) { alert('먼저 발송내역(pinList) 파일을 올려주세요.'); return; }
+  const { baseW, curW, totCmp, qtyCmp, amtExportRows, ordExportRows, brandExportRows } = _wkLastSnap;
+  const wb = XLSX.utils.book_new();
+  const ovRows = [
+    { 구분: '총 거래금액', 기준주: curW.amt, WoW: _wkPctPlain(curW.amt, totCmp.wow), MoM: _wkPctPlain(curW.amt, totCmp.mom), YoY: _wkPctPlain(curW.amt, totCmp.yoy), 직전4주평균: _wkPctPlain(curW.amt, totCmp.avg4) },
+    { 구분: '일 평균 발송 수', 기준주: Math.round(curW.qty / 7), WoW: _wkPctPlain(curW.qty / 7, qtyCmp.wow), MoM: _wkPctPlain(curW.qty / 7, qtyCmp.mom), YoY: _wkPctPlain(curW.qty / 7, qtyCmp.yoy), 직전4주평균: _wkPctPlain(curW.qty / 7, qtyCmp.avg4) },
+    { 구분: '교환율', 기준주: _wkRate(curW.used, curW.qty), WoW: '-', MoM: '-', YoY: '-', 직전4주평균: '-' }
+  ];
+  XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(ovRows), '1_전체동향');
+  XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(amtExportRows), '2_매체별_거래금액');
+  XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(ordExportRows), '3_매체별_주문수');
+  XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(brandExportRows), '4_브랜드_TOP5');
+  XLSX.writeFile(wb, `NyumPick_주간보고_${baseW}.xlsx`);
+}
+
+// 드래그 앤 드롭 연결
+(() => {
+  const area = document.getElementById('weekly-upload-area');
+  if (!area) return;
+  ['dragenter', 'dragover'].forEach(ev => area.addEventListener(ev, e => { e.preventDefault(); area.classList.add('drag-over'); }));
+  ['dragleave', 'drop'].forEach(ev => area.addEventListener(ev, e => { e.preventDefault(); area.classList.remove('drag-over'); }));
+  area.addEventListener('drop', e => {
+    const files = Array.from(e.dataTransfer.files || []).filter(f => /\.xlsx?$/i.test(f.name));
+    if (files.length) _withLoading('발송내역 불러오는 중…', () => _wkLoadFiles(files, false));
+  });
+})();
 </script>
 </body>
 </html>

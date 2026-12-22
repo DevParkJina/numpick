@@ -2122,7 +2122,12 @@ function openDB() {
         if (!db.objectStoreNames.contains(s)) db.createObjectStore(s);
       });
     };
-    req.onsuccess = e => resolve(e.target.result);
+    req.onblocked = () => reject(new Error('다른 늄픽 탭이 열려 있어 저장소 업데이트가 보류되었습니다. 다른 늄픽 탭을 모두 닫고 새로고침해 주세요.'));
+    req.onsuccess = e => {
+      const db = e.target.result;
+      db.onversionchange = () => db.close();
+      resolve(db);
+    };
     req.onerror   = e => reject(e.target.error);
   });
 }
@@ -2131,8 +2136,9 @@ async function saveDB(tab, data) {
   return new Promise((resolve, reject) => {
     const tx = db.transaction(tab, 'readwrite');
     tx.objectStore(tab).put(data, 'data');
-    tx.oncomplete = resolve;
-    tx.onerror = e => reject(e.target.error);
+    tx.oncomplete = () => { db.close(); resolve(); };
+    tx.onerror    = e => { db.close(); reject(e.target.error); };
+    tx.onabort    = e => { db.close(); reject(tx.error || new Error('저장 중단됨 (브라우저 용량 부족 가능)')); };
   });
 }
 async function loadDB(tab) {
@@ -2140,8 +2146,8 @@ async function loadDB(tab) {
   return new Promise((resolve, reject) => {
     const tx = db.transaction(tab, 'readonly');
     const req = tx.objectStore(tab).get('data');
-    req.onsuccess = e => resolve(e.target.result);
-    req.onerror   = e => reject(e.target.error);
+    req.onsuccess = e => { db.close(); resolve(e.target.result); };
+    req.onerror   = e => { db.close(); reject(e.target.error); };
   });
 }
 async function clearDB(tab) {
@@ -2149,8 +2155,8 @@ async function clearDB(tab) {
   return new Promise((resolve, reject) => {
     const tx = db.transaction(tab, 'readwrite');
     tx.objectStore(tab).clear();
-    tx.oncomplete = resolve;
-    tx.onerror    = e => reject(e.target.error);
+    tx.oncomplete = () => { db.close(); resolve(); };
+    tx.onerror    = e => { db.close(); reject(e.target.error); };
   });
 }
 
@@ -2170,10 +2176,16 @@ async function toggleLock(tab) {
     localStorage.removeItem(_SK[tab].lock);
     await clearDB(tab);
     updateLockBtn(tab, false);
+    if (tab === 'weekly') _regToast('주간보고 잠금을 해제했습니다');
   } else {
-    if (!(await saveToStorage(tab))) return;
-    localStorage.setItem(_SK[tab].lock, '1');
-    updateLockBtn(tab, true);
+    const doSave = async () => {
+      if (!(await saveToStorage(tab))) return;
+      localStorage.setItem(_SK[tab].lock, '1');
+      updateLockBtn(tab, true);
+      if (tab === 'weekly') _regToast(`주간보고 ${_wkRows.length.toLocaleString()}건 브라우저에 저장·잠금 완료`);
+    };
+    if (tab === 'weekly') return _withLoading('주간보고 데이터 저장 중…', doSave);
+    await doSave();
   }
 }
 
@@ -2327,16 +2339,20 @@ async function loadFromStorage() {
     } catch(e) { localStorage.removeItem(_SK.settle.lock); }
   }
 
-  // 주간보고
+  // 주간보고 — 잠금 플래그가 있거나 DB에 저장된 데이터가 있으면 안전하게 복구
   if (isLocked('weekly')) {
     try {
       const data = await loadDB('weekly');
       if (data && data.length) {
         _wkRows = data;
-        wkOnDataReady();
         updateLockBtn('weekly', true);
+        try { wkOnDataReady(); } catch(re) { console.error('wkOnDataReady error:', re); }
+      } else {
+        localStorage.removeItem(_SK.weekly.lock);
       }
-    } catch(e) { localStorage.removeItem(_SK.weekly.lock); }
+    } catch(e) {
+      console.error('weekly loadDB error:', e);
+    }
   }
 }
 // 매체별 공급사 구성 복사 — 맨 위에 조회기간
@@ -8686,7 +8702,13 @@ async function _wkLoadFiles(files, isMerge) {
       alert('유효한 발송내역 데이터가 없습니다. 발송요청시간(또는 주문일시) 컬럼을 확인해주세요.');
       return;
     }
-    await autoSaveIfLocked('weekly');
+    if (isMerge || isLocked('weekly')) {
+      const ok = await saveToStorage('weekly');
+      if (ok) {
+        localStorage.setItem(_SK.weekly.lock, '1');
+        updateLockBtn('weekly', true);
+      }
+    }
     wkOnDataReady();
     _regToast(`파일 ${files.length}개 로드 · 유효 ${_wkRows.length.toLocaleString()}건 (중복 ${dupSkipped.toLocaleString()} · 취소 ${cancelSkipped.toLocaleString()} 제외)`);
   } catch (e) {

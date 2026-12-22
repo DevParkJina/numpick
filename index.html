@@ -8591,6 +8591,7 @@ let _wkChart = null;
 let _wkLastSnap = null;        // 엑셀 내보내기·상세 모달용 최신 계산 스냅샷
 let _wkModalMedia = null;      // 주문자 상세 모달에서 보고 있는 매체명
 let _wkDailyWeek = null;       // 일자별(월~일) 펼쳐 보고 있는 주차 YYYY-MM-DD
+const _WK_EXCLUDED_MEDIAS = new Set(['devnium', 'md_devnium', 'tium']); // CS 처리용 매체 제외
 
 const _WK_CAT_TO_GROUP = { '부고답례몰':'부고', '웨딩답례몰':'웨딩', '자체몰':'이음기프트', 'API':'API' };
 function wkSetCat(btn) {
@@ -8790,9 +8791,9 @@ function _wkBuildMediaSchema(rows) {
     return { name: g.name, rows: subRows };
   });
 
-  // 데이터에 등장했지만 SHEET_GROUPS에 없는 매체 코드 자동 편입
+  // 데이터에 등장했지만 SHEET_GROUPS에 없는 매체 코드 자동 편입 (CS 제외 매체는 제외)
   const extraCodes = new Set();
-  rows.forEach(r => { if (r.m && !knownCodes.has(r.m)) extraCodes.add(r.m); });
+  rows.forEach(r => { if (r.m && !_WK_EXCLUDED_MEDIAS.has(r.m) && !knownCodes.has(r.m)) extraCodes.add(r.m); });
   extraCodes.forEach(code => {
     const cat = _mediaCatOf(code);
     const gName = cat === '부고답례몰' ? '부고' : cat === '웨딩답례몰' ? '웨딩' : cat === '자체몰' ? '이음기프트' : 'API';
@@ -8948,6 +8949,7 @@ function wkRender() {
 
   for (let i = 0; i < _wkRows.length; i++) {
     const r = _wkRows[i];
+    if (_WK_EXCLUDED_MEDIAS.has(r.m)) continue;
     const mName = codeToRowName.get(r.m) || (MEDIA_MAP[r.m] || r.m);
     if (_wkCat && !allowedRowNames.has(mName)) continue;
 
@@ -9340,7 +9342,7 @@ function wkRenderDaily(weekYmd) {
 
   for (let i = 0; i < _wkRows.length; i++) {
     const r = _wkRows[i];
-    if (r.w !== weekYmd) continue;
+    if (r.w !== weekYmd || _WK_EXCLUDED_MEDIAS.has(r.m)) continue;
     const mName = codeToRowName.get(r.m) || (MEDIA_MAP[r.m] || r.m);
     if (_wkCat && !allowedRowNames.has(mName)) continue;
     const dObj = byDay[r.d];
@@ -9424,7 +9426,7 @@ function wkRenderOrdererModal() {
   const byOrderer = new Map();
   for (let i = 0; i < _wkRows.length; i++) {
     const r = _wkRows[i];
-    if (!weekAllowed.has(r.w)) continue;
+    if (!weekAllowed.has(r.w) || _WK_EXCLUDED_MEDIAS.has(r.m)) continue;
     const mName = codeToRowName.get(r.m) || (MEDIA_MAP[r.m] || r.m);
     if (!isAll && mName !== _wkModalMedia) continue;
     let o = byOrderer.get(r.ok);

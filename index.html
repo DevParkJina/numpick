@@ -1513,7 +1513,15 @@
               style="border:1px solid #cbd5e1; border-radius:8px; padding:6px 10px; font-size:12.5px; font-weight:600; color:#0f172a; background:white; outline:none;"></select>
           </div>
           <div style="display:flex; align-items:center; gap:6px;">
-            <span style="font-size:11px; font-weight:700; color:#64748b;">표시 기간</span>
+            <span style="font-size:11px; font-weight:700; color:#64748b;">표 보기</span>
+            <div id="wk-table-mode-bar" style="display:flex; background:#f1f5f9; border-radius:8px; padding:2px; gap:2px;">
+              <button type="button" data-mode="w6" onclick="wkSetTableMode(this)" class="tog-btn on" style="height:26px; padding:0 11px; border-radius:6px; font-size:11.5px; font-weight:600; border:none;">최근 6주</button>
+              <button type="button" data-mode="m6" onclick="wkSetTableMode(this)" class="tog-btn off" style="height:26px; padding:0 11px; border-radius:6px; font-size:11.5px; font-weight:600; border:none; background:transparent;">월별 6개월</button>
+              <button type="button" data-mode="all" onclick="wkSetTableMode(this)" class="tog-btn off" style="height:26px; padding:0 11px; border-radius:6px; font-size:11.5px; font-weight:600; border:none; background:transparent;">전체 주차</button>
+            </div>
+          </div>
+          <div style="display:flex; align-items:center; gap:6px;">
+            <span style="font-size:11px; font-weight:700; color:#64748b;">차트 기간</span>
             <select id="wk-span-weeks" onchange="wkRender()"
               style="border:1px solid #cbd5e1; border-radius:8px; padding:6px 10px; font-size:12.5px; color:#334155; background:white; outline:none;">
               <option value="26" selected>최근 6개월 (26주)</option>
@@ -8591,6 +8599,17 @@ let _wkChart = null;
 let _wkLastSnap = null;        // 엑셀 내보내기·상세 모달용 최신 계산 스냅샷
 let _wkModalMedia = null;      // 주문자 상세 모달에서 보고 있는 매체명
 let _wkDailyWeek = null;       // 일자별(월~일) 펼쳐 보고 있는 주차 YYYY-MM-DD
+let _wkTableMode = 'w6';       // 'w6'=최근 6주, 'm6'=월별 6개월, 'all'=전체 주차
+
+function wkSetTableMode(btn) {
+  _wkTableMode = btn.dataset.mode || 'w6';
+  btn.parentElement.querySelectorAll('button').forEach(b => {
+    const on = b === btn;
+    b.className = 'tog-btn ' + (on ? 'on' : 'off');
+    b.style.background = on ? '' : 'transparent';
+  });
+  wkRender();
+}
 
 const _WK_CAT_TO_GROUP = { '부고답례몰':'부고', '웨딩답례몰':'웨딩', '자체몰':'이음기프트', 'API':'API' };
 function wkSetCat(btn) {
@@ -8619,13 +8638,21 @@ function _wkAddDays(ymd, days) {
   const dt = new Date(y, m - 1, d + days);
   return `${dt.getFullYear()}-${pad2(dt.getMonth() + 1)}-${pad2(dt.getDate())}`;
 }
+function _wkMonthWeekNum(ymd) {
+  const [, , d] = ymd.split('-').map(Number);
+  return Math.floor((d - 1) / 7) + 1;
+}
 function _wkLabel(ymd, multiYear) {
-  const [y, m, d] = ymd.split('-').map(Number);
-  return multiYear ? `${String(y).slice(2)}.${m}/${d}` : `${m}월 ${d}일`;
+  const [y, m] = ymd.split('-').map(Number);
+  const wn = _wkMonthWeekNum(ymd);
+  return multiYear ? `${String(y).slice(2)}.${m}월 ${wn}주` : `${m}월 ${wn}주`;
 }
 function _wkRangeLabel(ymd) {
+  const [y, m, d] = ymd.split('-').map(Number);
   const end = _wkAddDays(ymd, 6);
-  return `${ymd} ~ ${end}`;
+  const [, em, ed] = end.split('-').map(Number);
+  const wn = _wkMonthWeekNum(ymd);
+  return `${y}년 ${m}월 ${wn}주차 (${m}/${d}~${em}/${ed})`;
 }
 
 // 거래번호에서 매체 코드 추출 (예: cnwalk_2026121816_22b0236c -> cnwalk, md_wooribugo_2026... -> md_wooribugo)
@@ -8924,14 +8951,18 @@ function wkRender() {
   const groups = _wkCat ? allGroups.filter(g => g.name === _WK_CAT_TO_GROUP[_wkCat]) : allGroups;
   const allowedRowNames = new Set(groups.flatMap(g => g.rows.map(sr => sr.name)));
 
-  // 주차별 + 분기별(기준 연도 1Q~4Q) 집계 구조 생성 (선택된 대분류 기준)
+  // 주차별 + 월별 + 분기별(기준 연도 1Q~4Q) 집계 구조 생성 (선택된 대분류 기준)
   const baseYear = baseW.slice(0, 4);
   const byWeek = {};
+  const byMonth = {};
+  const byMediaMonth = {};
   const byQ = { 1:{amt:0,qty:0,used:0,days:new Set()}, 2:{amt:0,qty:0,used:0,days:new Set()}, 3:{amt:0,qty:0,used:0,days:new Set()}, 4:{amt:0,qty:0,used:0,days:new Set()} };
   const byMediaQ = {};
   const ensureW = w => byWeek[w] || (byWeek[w] = { amt:0, qty:0, used:0, orders:new Set(), orderers:new Set(), byMedia:{}, byBrand:{} });
   const ensureM = (wo, m) => wo.byMedia[m] || (wo.byMedia[m] = { amt:0, qty:0, used:0, orders:new Set(), orderers:new Set() });
   const ensureB = (wo, b) => wo.byBrand[b] || (wo.byBrand[b] = { amt:0, qty:0, used:0 });
+  const ensureYM = ym => byMonth[ym] || (byMonth[ym] = { amt:0, qty:0, used:0, days:new Set() });
+  const ensureMM = m => byMediaMonth[m] || (byMediaMonth[m] = {});
   const ensureMQ = m => byMediaQ[m] || (byMediaQ[m] = { 1:0, 2:0, 3:0, 4:0 });
 
   for (let i = 0; i < _wkRows.length; i++) {
@@ -8949,6 +8980,12 @@ function wkRender() {
 
     const bo = ensureB(wo, r.b);
     bo.amt += r.a; bo.qty += r.q; bo.used += r.u ? r.q : 0;
+
+    const ym = r.d.slice(0, 7);
+    const ymo = ensureYM(ym);
+    ymo.amt += r.a; ymo.qty += r.q; ymo.used += r.u ? r.q : 0; ymo.days.add(r.d);
+    const mm = ensureMM(mName);
+    mm[ym] = (mm[ym] || 0) + r.a;
 
     if (r.d.slice(0, 4) === baseYear) {
       const qNum = Math.floor((Number(r.d.slice(5, 7)) - 1) / 3) + 1;
@@ -9044,20 +9081,39 @@ function wkRender() {
     }
   });
 
-  // 전체 동향 요약 표 (기준 주차 + 4대 증감률 + 1Q~4Q 분기 합계 + 클릭 가능한 최근 주차들)
+  // 전체 동향 요약 표 (표 보기 모드: 최근 6주 / 월별 6개월 / 전체 주차)
   const recentCols = [...shownWeeks].reverse();
+  const baseYm = _wkAddDays(baseW, 6).slice(0, 7);
+  const allMonths = Object.keys(byMonth).filter(ym => ym <= baseYm).sort();
+  const recentMonths = allMonths.slice(-6).reverse();
+  const tableWeeks = _wkTableMode === 'w6' ? recentCols.slice(1, 6) : _wkTableMode === 'all' ? recentCols.slice(1) : [];
+  const isMonthMode = _wkTableMode === 'm6';
+  const ymLabel = ym => `${Number(ym.slice(5, 7))}월`;
+
   const wkTh = (w, isBase) => `<th onclick="wkToggleDaily('${w}')" title="클릭하면 이 주의 일자별(월~일) 추이를 펼쳐 봅니다" style="cursor:pointer; text-decoration:underline dotted; ${isBase ? 'background:#eef2ff; color:#3730a3;' : ''}">${isBase ? `기준 주 (${_wkLabel(w, multiYear)})` : _wkLabel(w, multiYear)}</th>`;
+  const cmpThs = `
+    <th title="바로 앞 주(1주 전) 대비 증감률" style="cursor:help;">전주 (WoW)</th>
+    <th title="4주 전 같은 주차 대비 증감률" style="cursor:help;">전월 동기 (MoM)</th>
+    <th title="1년 전(52주 전) 같은 시기 대비 증감률 (1년치 데이터 보유 시 표시)" style="cursor:help;">전년 동기 (YoY)</th>
+    <th title="기준 주 바로 앞 4개 주의 평균 대비 증감률" style="cursor:help;">직전 4주 평균 (AVG)</th>`;
   const qThs = [1, 2, 3, 4].map(q => `<th style="background:#f1f5f9; color:#334155;">${baseYear.slice(2)}년 ${q}Q</th>`).join('');
+  const extraThs = isMonthMode
+    ? recentMonths.map(ym => `<th style="background:#f8fafc;">${ymLabel(ym)} 합계</th>`).join('')
+    : tableWeeks.map(w => wkTh(w, false)).join('');
+
   document.getElementById('wk-overview-table').innerHTML = `
-    <div style="font-size:11.5px; color:#64748b; margin-bottom:6px;">주차 제목이나 차트 막대를 클릭하면 해당 주의 <strong>일자별(월~일) 추이</strong>가 아래에 펼쳐집니다.</div>
+    <div style="font-size:11.5px; color:#64748b; margin-bottom:6px;">
+      주차 제목이나 차트 막대를 클릭하면 <strong>일자별(월~일) 추이</strong>가 펼쳐집니다 ·
+      <span style="color:#94a3b8;">증감률 기준: 전주(1주 전) / 전월 동기(4주 전) / 전년 동기(52주 전) / 직전 4주 평균(앞 4주 평균)</span>
+    </div>
     <table class="wk-tbl">
       <thead>
         <tr>
           <th style="min-width:130px;">구분 (전체)</th>
           ${wkTh(baseW, true)}
-          <th>전주 (WoW)</th><th>전월 동기 (MoM)</th><th>전년 동기 (YoY)</th><th>직전 4주 평균 (AVG)</th>
+          ${cmpThs}
           ${qThs}
-          ${recentCols.slice(1).map(w => wkTh(w, false)).join('')}
+          ${extraThs}
         </tr>
       </thead>
       <tbody>
@@ -9069,7 +9125,9 @@ function wkRender() {
           <td>${_wkPctHtml(curW.amt, totCmp.yoy)}</td>
           <td>${_wkPctHtml(curW.amt, totCmp.avg4)}</td>
           ${[1,2,3,4].map(q => `<td style="background:#fafbfc; font-weight:600;">${byQ[q].amt ? Math.round(byQ[q].amt).toLocaleString() : '-'}</td>`).join('')}
-          ${recentCols.slice(1).map(w => `<td>${byWeek[w] ? Math.round(byWeek[w].amt).toLocaleString() : '-'}</td>`).join('')}
+          ${isMonthMode
+            ? recentMonths.map(ym => `<td>${byMonth[ym] ? Math.round(byMonth[ym].amt).toLocaleString() : '-'}</td>`).join('')
+            : tableWeeks.map(w => `<td>${byWeek[w] ? Math.round(byWeek[w].amt).toLocaleString() : '-'}</td>`).join('')}
         </tr>
         <tr>
           <td><strong>일 평균 발송 수</strong></td>
@@ -9079,23 +9137,29 @@ function wkRender() {
           <td>${_wkPctHtml(curW.qty / 7, qtyCmp.yoy)}</td>
           <td>${_wkPctHtml(curW.qty / 7, qtyCmp.avg4)}</td>
           ${[1,2,3,4].map(q => `<td style="background:#fafbfc;">${byQ[q].days.size ? Math.round(byQ[q].qty / byQ[q].days.size).toLocaleString() : '-'}</td>`).join('')}
-          ${recentCols.slice(1).map(w => `<td>${byWeek[w] ? Math.round(byWeek[w].qty / 7).toLocaleString() : '-'}</td>`).join('')}
+          ${isMonthMode
+            ? recentMonths.map(ym => `<td>${byMonth[ym] && byMonth[ym].days.size ? Math.round(byMonth[ym].qty / byMonth[ym].days.size).toLocaleString() : '-'}</td>`).join('')
+            : tableWeeks.map(w => `<td>${byWeek[w] ? Math.round(byWeek[w].qty / 7).toLocaleString() : '-'}</td>`).join('')}
         </tr>
         <tr>
           <td><strong>교환율 (사용률)</strong></td>
           <td style="font-weight:700;">${_wkRate(curW.used, curW.qty)}</td>
           <td colspan="4" style="text-align:center; color:#94a3b8; font-size:11px;">쿠폰상태 ‘사용’ 기준</td>
           ${[1,2,3,4].map(q => `<td style="background:#fafbfc;">${byQ[q].qty ? _wkRate(byQ[q].used, byQ[q].qty) : '-'}</td>`).join('')}
-          ${recentCols.slice(1).map(w => `<td>${byWeek[w] ? _wkRate(byWeek[w].used, byWeek[w].qty) : '-'}</td>`).join('')}
+          ${isMonthMode
+            ? recentMonths.map(ym => `<td>${byMonth[ym] ? _wkRate(byMonth[ym].used, byMonth[ym].qty) : '-'}</td>`).join('')
+            : tableWeeks.map(w => `<td>${byWeek[w] ? _wkRate(byWeek[w].used, byWeek[w].qty) : '-'}</td>`).join('')}
         </tr>
       </tbody>
     </table>`;
 
-  // ── 2. 매체별 거래금액 (체크 해제 매체 숨김, 전체 합계 유지 + 1Q~4Q 분기 합계) ──
+  // ── 2. 매체별 거래금액 (체크 해제 매체 숨김, 전체 합계 유지 + 1Q~4Q 분기 합계 + 표 보기 모드) ──
   const getMediaAmt = (w, name) => (byWeek[w] && byWeek[w].byMedia[name]) ? byWeek[w].byMedia[name].amt : 0;
   const getGroupAmt = (w, grp) => grp.rows.reduce((s, sr) => s + getMediaAmt(w, sr.name), 0);
   const getMediaQ = (name, q) => (byMediaQ[name] ? byMediaQ[name][q] : 0);
   const getGroupQ = (grp, q) => grp.rows.reduce((s, sr) => s + getMediaQ(sr.name, q), 0);
+  const getMediaYM = (name, ym) => (byMediaMonth[name] ? (byMediaMonth[name][ym] || 0) : 0);
+  const getGroupYM = (grp, ym) => grp.rows.reduce((s, sr) => s + getMediaYM(sr.name, ym), 0);
 
   let hiddenCount = 0;
   const amtRowsHtml = [];
@@ -9116,7 +9180,9 @@ function wkRender() {
       <td>${_wkPctHtml(gCur, gCmp.yoy)}</td>
       <td>${_wkPctHtml(gCur, gCmp.avg4)}</td>
       ${[1,2,3,4].map(q => `<td>${getGroupQ(grp, q) ? Math.round(getGroupQ(grp, q)).toLocaleString() : '-'}</td>`).join('')}
-      ${recentCols.slice(1).map(w => `<td>${Math.round(getGroupAmt(w, grp)).toLocaleString()}</td>`).join('')}
+      ${isMonthMode
+        ? recentMonths.map(ym => `<td>${getGroupYM(grp, ym) ? Math.round(getGroupYM(grp, ym)).toLocaleString() : '-'}</td>`).join('')
+        : tableWeeks.map(w => `<td>${Math.round(getGroupAmt(w, grp)).toLocaleString()}</td>`).join('')}
     </tr>`);
     amtExportRows.push({ 구분: `[${grp.name}]`, 기준주_거래금액: gCur, WoW: _wkPctPlain(gCur, gCmp.wow), MoM: _wkPctPlain(gCur, gCmp.mom), YoY: _wkPctPlain(gCur, gCmp.yoy), 직전4주평균: _wkPctPlain(gCur, gCmp.avg4), '1Q': getGroupQ(grp, 1), '2Q': getGroupQ(grp, 2), '3Q': getGroupQ(grp, 3), '4Q': getGroupQ(grp, 4) });
 
@@ -9131,7 +9197,9 @@ function wkRender() {
         <td>${_wkPctHtml(mCur, mCmp.yoy)}</td>
         <td>${_wkPctHtml(mCur, mCmp.avg4)}</td>
         ${[1,2,3,4].map(q => `<td style="background:#fafbfc;">${getMediaQ(sr.name, q) ? Math.round(getMediaQ(sr.name, q)).toLocaleString() : '-'}</td>`).join('')}
-        ${recentCols.slice(1).map(w => `<td>${Math.round(getMediaAmt(w, sr.name)).toLocaleString()}</td>`).join('')}
+        ${isMonthMode
+          ? recentMonths.map(ym => `<td>${getMediaYM(sr.name, ym) ? Math.round(getMediaYM(sr.name, ym)).toLocaleString() : '-'}</td>`).join('')
+          : tableWeeks.map(w => `<td>${Math.round(getMediaAmt(w, sr.name)).toLocaleString()}</td>`).join('')}
       </tr>`);
       amtExportRows.push({ 구분: sr.name, 기준주_거래금액: mCur, WoW: _wkPctPlain(mCur, mCmp.wow), MoM: _wkPctPlain(mCur, mCmp.mom), YoY: _wkPctPlain(mCur, mCmp.yoy), 직전4주평균: _wkPctPlain(mCur, mCmp.avg4), '1Q': getMediaQ(sr.name, 1), '2Q': getMediaQ(sr.name, 2), '3Q': getMediaQ(sr.name, 3), '4Q': getMediaQ(sr.name, 4) });
     });
@@ -9146,7 +9214,9 @@ function wkRender() {
     <td>${_wkPctHtml(curW.amt, totCmp.yoy)}</td>
     <td>${_wkPctHtml(curW.amt, totCmp.avg4)}</td>
     ${[1,2,3,4].map(q => `<td>${byQ[q].amt ? Math.round(byQ[q].amt).toLocaleString() : '-'}</td>`).join('')}
-    ${recentCols.slice(1).map(w => `<td>${byWeek[w] ? Math.round(byWeek[w].amt).toLocaleString() : '0'}</td>`).join('')}
+    ${isMonthMode
+      ? recentMonths.map(ym => `<td>${byMonth[ym] ? Math.round(byMonth[ym].amt).toLocaleString() : '0'}</td>`).join('')
+      : tableWeeks.map(w => `<td>${byWeek[w] ? Math.round(byWeek[w].amt).toLocaleString() : '0'}</td>`).join('')}
   </tr>`);
   amtExportRows.push({ 구분: '합계', 기준주_거래금액: curW.amt, WoW: _wkPctPlain(curW.amt, totCmp.wow), MoM: _wkPctPlain(curW.amt, totCmp.mom), YoY: _wkPctPlain(curW.amt, totCmp.yoy), 직전4주평균: _wkPctPlain(curW.amt, totCmp.avg4), '1Q': byQ[1].amt, '2Q': byQ[2].amt, '3Q': byQ[3].amt, '4Q': byQ[4].amt });
 
@@ -9157,9 +9227,9 @@ function wkRender() {
         <tr>
           <th style="min-width:170px;">매체</th>
           ${wkTh(baseW, true)}
-          <th>전주 (WoW)</th><th>전월 동기 (MoM)</th><th>전년 동기 (YoY)</th><th>직전 4주 평균 (AVG)</th>
+          ${cmpThs}
           ${qThs}
-          ${recentCols.slice(1).map(w => wkTh(w, false)).join('')}
+          ${extraThs}
         </tr>
       </thead>
       <tbody>${amtRowsHtml.join('')}</tbody>

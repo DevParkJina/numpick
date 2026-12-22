@@ -1536,12 +1536,22 @@
         </div>
       </div>
 
-      <!-- 매체 선택 필터 -->
+      <!-- 대분류 + 매체 선택 필터 -->
       <div style="margin-top:14px; padding-top:12px; border-top:1px solid #f1f5f9;">
+        <div style="display:flex; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:12px;">
+          <span style="font-size:12px; font-weight:700; color:#334155; width:50px; flex-shrink:0;">대분류</span>
+          <div id="wk-cat-bar" style="display:flex; background:#f1f5f9; border-radius:8px; padding:3px; gap:2px; flex-wrap:wrap;">
+            <button type="button" data-cat="" onclick="wkSetCat(this)" class="tog-btn on" style="height:26px; padding:0 14px; border-radius:6px; font-size:12px; font-weight:500; border:none;">전체</button>
+            <button type="button" data-cat="부고답례몰" onclick="wkSetCat(this)" class="tog-btn off" style="height:26px; padding:0 14px; border-radius:6px; font-size:12px; font-weight:500; border:none; background:transparent;">부고답례몰</button>
+            <button type="button" data-cat="웨딩답례몰" onclick="wkSetCat(this)" class="tog-btn off" style="height:26px; padding:0 14px; border-radius:6px; font-size:12px; font-weight:500; border:none; background:transparent;">웨딩답례몰</button>
+            <button type="button" data-cat="자체몰" onclick="wkSetCat(this)" class="tog-btn off" style="height:26px; padding:0 14px; border-radius:6px; font-size:12px; font-weight:500; border:none; background:transparent;">자체몰</button>
+            <button type="button" data-cat="API" onclick="wkSetCat(this)" class="tog-btn off" style="height:26px; padding:0 14px; border-radius:6px; font-size:12px; font-weight:500; border:none; background:transparent;">API</button>
+          </div>
+        </div>
         <div style="display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:8px; margin-bottom:8px;">
           <div style="display:flex; align-items:center; gap:8px;">
             <span style="font-size:12px; font-weight:700; color:#334155;">매체 선택</span>
-            <span style="font-size:11px; color:#94a3b8;">체크 해제한 매체는 표에서 숨기며, 전체 합계는 그대로 유지됩니다</span>
+            <span style="font-size:11px; color:#94a3b8;">체크 해제한 매체는 표에서 숨기며, 합계는 그대로 유지됩니다</span>
           </div>
           <div style="display:flex; gap:6px;">
             <button type="button" class="wk-btn" style="padding:3px 10px; font-size:11px;" onclick="wkSetAllMedias(true)">전체 선택</button>
@@ -1563,7 +1573,11 @@
       </div>
       <div id="wk-body-overview" class="wk-sec-body">
         <div id="wk-kpis" style="display:grid; grid-template-columns:repeat(4,1fr); gap:14px; margin:16px 0;"></div>
-        <div style="position:relative; height:230px; margin-bottom:16px;"><canvas id="wk-overview-chart"></canvas></div>
+        <div style="overflow-x:auto; padding-bottom:4px; margin-bottom:14px;">
+          <div id="wk-chart-inner" style="position:relative; height:320px; min-width:100%;">
+            <canvas id="wk-overview-chart"></canvas>
+          </div>
+        </div>
         <div id="wk-overview-table" style="overflow-x:auto;"></div>
       </div>
     </div>
@@ -8569,10 +8583,25 @@ window.addEventListener('scroll', _dpClose, true);
 //  WEEKLY REPORT TAB (pinList 기반 주간보고 대시보드)
 // ════════════════════════════════════════════════════
 let _wkRows = [];              // 정규화된 발송내역 행 목록 (중복 제거·취소 제외)
+let _wkCat = '';               // 대분류 필터 (''=전체, '부고답례몰', '웨딩답례몰', '자체몰', 'API')
 let _wkSelectedMedias = null;  // null이면 전체 선택, Set이면 체크된 매체 표시명
 let _wkChart = null;
 let _wkLastSnap = null;        // 엑셀 내보내기·상세 모달용 최신 계산 스냅샷
 let _wkModalMedia = null;      // 주문자 상세 모달에서 보고 있는 매체명
+
+const _WK_CAT_TO_GROUP = { '부고답례몰':'부고', '웨딩답례몰':'웨딩', '자체몰':'이음기프트', 'API':'API' };
+function wkSetCat(btn) {
+  _wkCat = btn.dataset.cat || '';
+  btn.parentElement.querySelectorAll('button').forEach(b => {
+    const on = b === btn;
+    b.className = 'tog-btn ' + (on ? 'on' : 'off');
+    b.style.background = on ? '' : 'transparent';
+  });
+  const { groups } = _wkBuildMediaSchema(_wkRows);
+  const visGroups = _wkCat ? groups.filter(g => g.name === _WK_CAT_TO_GROUP[_wkCat]) : groups;
+  _wkRenderMediaChips(visGroups);
+  wkRender();
+}
 
 // 날짜(Date) -> 해당 주 월요일 YYYY-MM-DD
 function _wkMondayOf(d) {
@@ -8789,7 +8818,8 @@ function wkOnDataReady() {
     allNames.forEach(n => { if (!_wkSelectedMedias._known || !_wkSelectedMedias._known.has(n)) _wkSelectedMedias.add(n); });
   }
   _wkSelectedMedias._known = new Set(allNames);
-  _wkRenderMediaChips(groups);
+  const visGroups = _wkCat ? groups.filter(g => g.name === _WK_CAT_TO_GROUP[_wkCat]) : groups;
+  _wkRenderMediaChips(visGroups);
   wkRender();
 }
 
@@ -8814,16 +8844,18 @@ function wkToggleMedia(name, checked) {
   if (!_wkSelectedMedias) return;
   if (checked) _wkSelectedMedias.add(name); else _wkSelectedMedias.delete(name);
   const { groups } = _wkBuildMediaSchema(_wkRows);
-  _wkRenderMediaChips(groups);
+  const visGroups = _wkCat ? groups.filter(g => g.name === _WK_CAT_TO_GROUP[_wkCat]) : groups;
+  _wkRenderMediaChips(visGroups);
   wkRender();
 }
 
 function wkSetAllMedias(allOn) {
   const { groups } = _wkBuildMediaSchema(_wkRows);
-  const allNames = groups.flatMap(g => g.rows.map(sr => sr.name));
-  _wkSelectedMedias = allOn ? new Set(allNames) : new Set();
-  _wkSelectedMedias._known = new Set(allNames);
-  _wkRenderMediaChips(groups);
+  const visGroups = _wkCat ? groups.filter(g => g.name === _WK_CAT_TO_GROUP[_wkCat]) : groups;
+  const targetNames = visGroups.flatMap(g => g.rows.map(sr => sr.name));
+  if (!_wkSelectedMedias) _wkSelectedMedias = new Set();
+  targetNames.forEach(n => { if (allOn) _wkSelectedMedias.add(n); else _wkSelectedMedias.delete(n); });
+  _wkRenderMediaChips(visGroups);
   wkRender();
 }
 
@@ -8885,10 +8917,11 @@ function wkRender() {
   const uptoBase = allWeeks.filter(w => w <= baseW);
   const shownWeeks = uptoBase.slice(-spanN);
   const multiYear = new Set(shownWeeks.map(w => w.slice(0, 4))).size > 1;
-  const { groups, codeToRowName } = _wkBuildMediaSchema(_wkRows);
+  const { groups: allGroups, codeToRowName } = _wkBuildMediaSchema(_wkRows);
+  const groups = _wkCat ? allGroups.filter(g => g.name === _WK_CAT_TO_GROUP[_wkCat]) : allGroups;
+  const allowedRowNames = new Set(groups.flatMap(g => g.rows.map(sr => sr.name)));
 
-  // 주차별 집계 구조 생성
-  // byWeek[w] = { amt, qty, used, orders:Set, orderers:Set, byMedia:{ [name]:{amt,qty,used,orders:Set,orderers:Set} }, byBrand:{ [b]:{amt,qty,used} } }
+  // 주차별 집계 구조 생성 (선택된 대분류 기준)
   const byWeek = {};
   const ensureW = w => byWeek[w] || (byWeek[w] = { amt:0, qty:0, used:0, orders:new Set(), orderers:new Set(), byMedia:{}, byBrand:{} });
   const ensureM = (wo, m) => wo.byMedia[m] || (wo.byMedia[m] = { amt:0, qty:0, used:0, orders:new Set(), orderers:new Set() });
@@ -8896,11 +8929,13 @@ function wkRender() {
 
   for (let i = 0; i < _wkRows.length; i++) {
     const r = _wkRows[i];
+    const mName = codeToRowName.get(r.m) || (MEDIA_MAP[r.m] || r.m);
+    if (_wkCat && !allowedRowNames.has(mName)) continue;
+
     const wo = ensureW(r.w);
     wo.amt += r.a; wo.qty += r.q; wo.used += r.u ? r.q : 0;
     wo.orders.add(r.o); wo.orderers.add(r.ok);
 
-    const mName = codeToRowName.get(r.m) || (MEDIA_MAP[r.m] || r.m);
     const mo = ensureM(wo, mName);
     mo.amt += r.a; mo.qty += r.q; mo.used += r.u ? r.q : 0;
     mo.orders.add(r.o); mo.orderers.add(r.ok);
@@ -8914,7 +8949,8 @@ function wkRender() {
   // ── 1. 전체 동향 ──
   const totCmp = _wkCompare4(w => (byWeek[w] ? byWeek[w].amt : 0), baseW, weekSet);
   const qtyCmp = _wkCompare4(w => (byWeek[w] ? byWeek[w].qty / 7 : 0), baseW, weekSet);
-  document.getElementById('wk-sub-overview').textContent = `${_wkRangeLabel(baseW)} 기준 · ${shownWeeks.length}주 추이`;
+  const catTag = _wkCat ? ` · ${_wkCat}` : ' · 전체';
+  document.getElementById('wk-sub-overview').textContent = `${_wkRangeLabel(baseW)} 기준${catTag} · ${shownWeeks.length}주 추이`;
 
   document.getElementById('wk-kpis').innerHTML = [
     {
@@ -8943,8 +8979,10 @@ function wkRender() {
     <div style="font-size:11.5px; color:#64748b; margin-top:6px;">${k.sub}</div>
   </div>`).join('');
 
-  // 전체 동향 차트
+  // 전체 동향 차트 (충분한 높이·상하 여유·가로 스크롤로 잘림 방지)
   if (_wkChart) _wkChart.destroy();
+  const chartInner = document.getElementById('wk-chart-inner');
+  if (chartInner) chartInner.style.width = shownWeeks.length > 18 ? `${Math.max(900, shownWeeks.length * 52)}px` : '100%';
   const ctx = document.getElementById('wk-overview-chart');
   _wkChart = new Chart(ctx, {
     type: 'bar',
@@ -8955,23 +8993,33 @@ function wkRender() {
           type: 'bar', label: '주간 거래금액',
           data: shownWeeks.map(w => byWeek[w] ? byWeek[w].amt : 0),
           backgroundColor: shownWeeks.map(w => w === baseW ? '#4f46e5' : '#c7d2fe'),
-          borderRadius: 4, yAxisID: 'y'
+          borderRadius: 4, maxBarThickness: 36, yAxisID: 'y'
         },
         {
           type: 'line', label: '일 평균 발송 수',
           data: shownWeeks.map(w => byWeek[w] ? Math.round(byWeek[w].qty / 7) : 0),
-          borderColor: '#0f172a', backgroundColor: '#0f172a', borderWidth: 1.8, pointRadius: 2.5, tension: 0.25, yAxisID: 'y1'
+          borderColor: '#0f172a', backgroundColor: '#0f172a', borderWidth: 1.8, pointRadius: 3, tension: 0.25, yAxisID: 'y1'
         }
       ]
     },
     options: {
       responsive: true, maintainAspectRatio: false,
+      layout: { padding: { top: 16, right: 14, bottom: 18, left: 6 } },
       interaction: { mode: 'index', intersect: false },
-      plugins: { legend: { position: 'top', labels: { font: { size: 11 } } } },
+      plugins: {
+        legend: { position: 'top', labels: { font: { size: 11 }, padding: 14 } },
+        tooltip: {
+          callbacks: {
+            label: c => c.dataset.yAxisID === 'y'
+              ? ` ${c.dataset.label}: ${Math.round(c.raw).toLocaleString()}원`
+              : ` ${c.dataset.label}: ${Math.round(c.raw).toLocaleString()}건/일`
+          }
+        }
+      },
       scales: {
-        x: { grid: { display: false }, ticks: { font: { size: 10 }, maxRotation: 45 } },
-        y: { position: 'left', grid: { color: '#f1f5f9' }, ticks: { font: { size: 10 }, callback: v => fmtAmt(v) } },
-        y1: { position: 'right', grid: { display: false }, ticks: { font: { size: 10 }, callback: v => v.toLocaleString() } }
+        x: { grid: { display: false }, ticks: { font: { size: 10.5 }, autoSkip: false, maxRotation: 40, minRotation: 0, padding: 6 } },
+        y: { position: 'left', beginAtZero: true, grace: '15%', grid: { color: '#f1f5f9' }, ticks: { font: { size: 10.5 }, callback: v => fmtAmt(v) } },
+        y1: { position: 'right', beginAtZero: true, grace: '15%', grid: { display: false }, ticks: { font: { size: 10.5 }, callback: v => v.toLocaleString() } }
       }
     }
   });

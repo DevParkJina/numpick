@@ -1716,6 +1716,7 @@ const MEDIA_MAP = {
   'md_fdnara':     '의전나라_자체답례',
   'md_samga':      '삼가_자체답례',
   'md_wooribugo':  '우리부고_자체답례',
+  'jsbrothers':    '우리부고_자체답례',
   'md_wooribugoPoint': '우리부고_포인트몰',
   'md_devnium':    '데브늄_자체답례',
   'dasom':         '다솜',
@@ -1733,7 +1734,7 @@ const MEDIA_MAP = {
 // 매체 대분류 (관리자 중분류 기준) — 여기 없는 매체는 API
 const MEDIA_CAT = {
   '부고답례몰': ['raon', 'raon_hana', 'dasom', 'flowergil', 'samga', 'cheotjang', 'iris', 'kookminbugo',
-    'md_samga', 'md_fdnara', 'md_enccompany', 'md_wooribugo', 'md_wooribugoPoint', 'md_sahaguminfh', 'md_iumbugo',
+    'md_samga', 'md_fdnara', 'md_enccompany', 'md_wooribugo', 'jsbrothers', 'md_wooribugoPoint', 'md_sahaguminfh', 'md_iumbugo',
     'md_grion', 'md_iris', 'md_kookminbugo', 'md_cheotjang'],
   '웨딩답례몰': ['md_bnyj'],
   '자체몰': ['devnium', 'md_devnium', 'ium', 'tium', 'telent', 'talent'],
@@ -1741,7 +1742,7 @@ const MEDIA_CAT = {
 const _mediaCatOf = code => Object.keys(MEDIA_CAT).find(c => MEDIA_CAT[c].includes(code)) || 'API';
 // 부고답례몰 보고 시트 줄 (순서·합칠 매체 코드). 여기 없는 매체는 표 맨 밑, 복사 제외
 const BUGO_ROWS = [
-  ['우리부고_자체답례', ['md_wooribugo']], ['삼가', ['samga', 'md_samga']], ['의전나라_자체답례', ['md_fdnara']],
+  ['우리부고_자체답례', ['md_wooribugo', 'jsbrothers']], ['삼가', ['samga', 'md_samga']], ['의전나라_자체답례', ['md_fdnara']],
   ['아이리스', ['iris', 'md_iris']], ['첫장', ['cheotjang', 'md_cheotjang']], ['이엔씨컴퍼니_자체답례', ['md_enccompany']],
   ['국민부고', ['kookminbugo', 'md_kookminbugo']], ['하나부고', ['raon_hana']], ['사하구민', ['md_sahaguminfh']], ['그리온', ['md_grion']],
 ];
@@ -4672,7 +4673,7 @@ function renderKpiCards(elId, cards) {
 // ── 보고 시트 (서비스별 거래금액 / 주문 수): 시트 줄 순서 그대로, 칸 이름 눌러 세로줄 복사
 //    codes가 null인 줄은 아직 기준 미정 → 빈칸(복사도 빈 줄로 자리 유지)
 const SHEET_GROUPS = [
-  { name:'부고', rows:[['우리부고_자체답례',['md_wooribugo']], ['삼가',['samga','md_samga']], ['의전나라_자체답례',['md_fdnara']],
+  { name:'부고', rows:[['우리부고_자체답례',['md_wooribugo','jsbrothers']], ['삼가',['samga','md_samga']], ['의전나라_자체답례',['md_fdnara']],
       ['아이리스',['iris','md_iris']], ['첫장',['cheotjang','md_cheotjang']], ['이엔씨컴퍼니_자체답례',['md_enccompany']],
       ['국민부고',['kookminbugo','md_kookminbugo']], ['하나부고',['raon_hana']], ['우리토탈',null], ['다솜',['dasom']], ['꽃길',['flowergil']],
       ['사하구민',['md_sahaguminfh']], ['그리온',['md_grion']]] },
@@ -9024,15 +9025,15 @@ function wkRender() {
       labels: shownWeeks.map(w => _wkLabel(w, multiYear)),
       datasets: [
         {
-          type: 'bar', label: '주간 거래금액',
-          data: shownWeeks.map(w => byWeek[w] ? byWeek[w].amt : 0),
-          backgroundColor: shownWeeks.map(w => w === baseW ? '#4f46e5' : '#c7d2fe'),
-          borderRadius: 4, maxBarThickness: 36, yAxisID: 'y'
+          type: 'line', label: '일 평균 발송 수 (우측 축)',
+          data: shownWeeks.map(w => byWeek[w] ? Math.round(byWeek[w].qty / 7) : 0),
+          borderColor: '#0f172a', backgroundColor: '#0f172a', borderWidth: 2, pointRadius: 3.5, pointHoverRadius: 5, tension: 0.25, yAxisID: 'y1', order: 0
         },
         {
-          type: 'line', label: '일 평균 발송 수',
-          data: shownWeeks.map(w => byWeek[w] ? Math.round(byWeek[w].qty / 7) : 0),
-          borderColor: '#0f172a', backgroundColor: '#0f172a', borderWidth: 1.8, pointRadius: 3, tension: 0.25, yAxisID: 'y1'
+          type: 'bar', label: '주간 거래금액 (좌측 축)',
+          data: shownWeeks.map(w => byWeek[w] ? byWeek[w].amt : 0),
+          backgroundColor: shownWeeks.map(w => w === baseW ? '#4f46e5' : '#c7d2fe'),
+          borderRadius: 4, maxBarThickness: 36, yAxisID: 'y', order: 1
         }
       ]
     },
@@ -9051,15 +9052,15 @@ function wkRender() {
         tooltip: {
           callbacks: {
             label: c => c.dataset.yAxisID === 'y'
-              ? ` ${c.dataset.label}: ${Math.round(c.raw).toLocaleString()}원`
-              : ` ${c.dataset.label}: ${Math.round(c.raw).toLocaleString()}건/일`
+              ? ` 주간 거래금액: ${Math.round(c.raw).toLocaleString()}원`
+              : ` 일 평균 발송 수: ${Math.round(c.raw).toLocaleString()}건/일`
           }
         }
       },
       scales: {
         x: { grid: { display: false }, ticks: { font: { size: 10.5 }, autoSkip: false, maxRotation: 40, minRotation: 0, padding: 6 } },
-        y: { position: 'left', beginAtZero: true, grace: '15%', grid: { color: '#f1f5f9' }, ticks: { font: { size: 10.5 }, callback: v => fmtAmt(v) } },
-        y1: { position: 'right', beginAtZero: true, grace: '15%', grid: { display: false }, ticks: { font: { size: 10.5 }, callback: v => v.toLocaleString() } }
+        y: { position: 'left', beginAtZero: true, grace: '15%', grid: { color: '#f1f5f9' }, title: { display: true, text: '거래금액 (원)', color: '#64748b', font: { size: 11, weight: '600' } }, ticks: { font: { size: 10.5 }, callback: v => fmtAmt(v) } },
+        y1: { position: 'right', beginAtZero: true, grace: '15%', grid: { display: false }, title: { display: true, text: '일 평균 발송 수 (건)', color: '#64748b', font: { size: 11, weight: '600' } }, ticks: { font: { size: 10.5 }, callback: v => v.toLocaleString() } }
       }
     }
   });

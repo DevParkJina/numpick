@@ -8702,9 +8702,11 @@ function _wkNormalizeRow(r, idx) {
   const pinNo = String(col(r, '쿠폰번호') || '').trim();
   const txNo = String(col(r, '거래번호') || '').trim();
   const dedupKey = pinNo || (txNo ? `${txNo}_${ono}` : `${ono}_${idx}`);
-  const used = st.includes('사용') ? 1 : 0;
+  const udRaw = toDate(col(r, '사용일'));
+  const ud = udRaw ? fmtDate(udRaw) : (mc === 'cnwalk' ? ymd : ''); // 걷쥬(cnwalk): 발송요청시간만 있으면 사용일도 동일 날짜로 보완
+  const used = (st.includes('사용') || (mc === 'cnwalk' && !!ud)) ? 1 : 0;
   const ord = _wkOrdererInfo(r);
-  return { k: dedupKey, o: ono, m: mc, b: brand, s: sup, a: Math.round(amt), q, d: ymd, w, u: used, c: cancelled ? 1 : 0, ok: ord.key, ol: ord.label };
+  return { k: dedupKey, o: ono, m: mc, b: brand, s: sup, a: Math.round(amt), q, d: ymd, ud, w, u: used, c: cancelled ? 1 : 0, ok: ord.key, ol: ord.label };
 }
 
 // 파일 업로드 (replace or merge)

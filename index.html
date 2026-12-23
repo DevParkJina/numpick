@@ -1566,7 +1566,7 @@
         <!-- 매체 선택 패널 (기본 접힘 · 클릭 시 펼침) -->
         <div id="wk-media-panel" style="display:none; margin-top:12px; padding:12px 14px; border-radius:10px; background:#f8fafc; border:1px solid #e2e8f0;">
           <div style="display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:8px; margin-bottom:10px;">
-            <span style="font-size:11.5px; color:#64748b;">체크 해제한 매체는 표에서 숨기며, <strong>전체 합계는 그대로 유지</strong>됩니다.</span>
+            <span style="font-size:11.5px; color:#64748b;">체크한 매체만 <strong>전체 동향(KPI·차트)·매체별 표·브랜드 TOP 5</strong>에 반영됩니다.</span>
             <div style="display:flex; gap:6px;">
               <button type="button" class="wk-btn" style="padding:3px 10px; font-size:11px; background:white;" onclick="wkSetAllMedias(true)">전체 선택</button>
               <button type="button" class="wk-btn" style="padding:3px 10px; font-size:11px; background:white;" onclick="wkSetAllMedias(false)">전체 해제</button>
@@ -9072,6 +9072,7 @@ function wkRender() {
     if (_WK_EXCLUDED_MEDIAS.has(r.m)) continue;
     const mName = codeToRowName.get(r.m) || (MEDIA_MAP[r.m] || r.m);
     if (_wkCat && !allowedRowNames.has(mName)) continue;
+    if (_wkSelectedMedias && !_wkSelectedMedias.has(mName)) continue;
 
     const wo = ensureW(r.w);
     wo.amt += r.a; wo.qty += r.q; wo.used += r.u ? r.q : 0;
@@ -9471,9 +9472,10 @@ function wkRender() {
     });
   });
 
-  // 전체 합계 행 (항상 전체 매체 합계 유지!)
+  // 전체 합계 행 (선택된 매체 기준 합계)
+  const totRowLabel = hiddenCount ? '선택 매체 합계' : (_wkCat ? `${_wkCat} 합계` : '전체 합계');
   amtRowsHtml.push(`<tr class="wk-row-total">
-    <td>${_wkCat ? `${_wkCat} 합계` : '전체 합계'} (매체 선택 무관 유지)</td>
+    <td>${totRowLabel}</td>
     <td>${_wkWon(curW.amt)}</td>
     <td>${_wkPctHtml(curW.amt, totCmp.wow)}</td>
     <td>${_wkPctHtml(curW.amt, totCmp.mom)}</td>
@@ -9481,24 +9483,24 @@ function wkRender() {
     <td>${_wkPctHtml(curW.amt, totCmp.avg12)}</td>
     ${tableWeeks.map((w, i) => `<td style="${i === 0 ? 'border-left:1.5px solid #e2e8f0;' : ''}">${byWeek[w] ? Math.round(byWeek[w].amt).toLocaleString() : '0'}</td>`).join('')}
   </tr>`);
-  amtExportRows.push({ 구분: '합계', 기준주_거래금액: curW.amt, WoW: _wkPctPlain(curW.amt, totCmp.wow), MoM: _wkPctPlain(curW.amt, totCmp.mom), YoY: _wkPctPlain(curW.amt, totCmp.yoy), 직전12주평균: _wkPctPlain(curW.amt, totCmp.avg12), '1분기': byQ[1].amt, '2분기': byQ[2].amt, '3분기': byQ[3].amt, '4분기': byQ[4].amt });
+  amtExportRows.push({ 구분: totRowLabel, 기준주_거래금액: curW.amt, WoW: _wkPctPlain(curW.amt, totCmp.wow), MoM: _wkPctPlain(curW.amt, totCmp.mom), YoY: _wkPctPlain(curW.amt, totCmp.yoy), 직전12주평균: _wkPctPlain(curW.amt, totCmp.avg12), '1분기': byQ[1].amt, '2분기': byQ[2].amt, '3분기': byQ[3].amt, '4분기': byQ[4].amt });
 
   monthAmtRowsHtml.push(`<tr class="wk-row-total">
-    <td>${_wkCat ? `${_wkCat} 합계` : '전체 합계'} (매체 선택 무관 유지)</td>
+    <td>${totRowLabel}</td>
     ${months12.map(ym => `<td>${byMonth[ym] && byMonth[ym].amt ? Math.round(byMonth[ym].amt).toLocaleString() : '-'}</td>`).join('')}
     <td style="border-left:2px solid #cbd5e1;">${yrTotAmt ? _wkWon(yrTotAmt) : '-'}</td>
   </tr>`);
   quarterAmtRowsHtml.push(`<tr class="wk-row-total">
-    <td>${_wkCat ? `${_wkCat} 합계` : '전체 합계'} (매체 선택 무관 유지)</td>
+    <td>${totRowLabel}</td>
     ${[1,2,3,4].map(q => `<td>${byQ[q].amt ? Math.round(byQ[q].amt).toLocaleString() : '-'}</td>`).join('')}
     <td style="border-left:2px solid #cbd5e1;">${yrTotAmt ? _wkWon(yrTotAmt) : '-'}</td>
   </tr>`);
-  const totExpM = { 구분: '합계' };
+  const totExpM = { 구분: totRowLabel };
   months12.forEach((ym, i) => { totExpM[`${i + 1}월`] = byMonth[ym] ? byMonth[ym].amt : 0; });
   totExpM[`${baseYear}년_합계`] = yrTotAmt;
   monthAmtExportRows.push(totExpM);
 
-  const hideNote = hiddenCount ? `${hiddenCount}개 매체 숨김 중 (합계 유지)` : '전체 매체 표시 중';
+  const hideNote = hiddenCount ? `${hiddenCount}개 매체 제외 (선택 매체 기준 집계)` : '전체 매체 표시 중';
   document.getElementById('wk-sub-media-amt').textContent = _wkTableMode === 'quarter'
     ? `${baseYear}년 분기별 (1~4Q) · ${hideNote}`
     : _wkTableMode === 'month' ? `${baseYear}년 1~12월 · ${hideNote}` : hideNote;
@@ -9564,8 +9566,8 @@ function wkRender() {
     });
   });
 
-  ordRowsHtml.push(fmtOrdRow('전체 합계 (매체 선택 무관 유지)', 'wk-row-total', curW.orderers.size, curW.orders.size, curW.qty, curW.amt, curW.used, '__ALL__'));
-  ordExportRows.push({ 매체: '전체 합계', 주문자수: curW.orderers.size, 주문건수: curW.orders.size, 발송수량: curW.qty, '1인당주문횟수': curW.orderers.size ? +(curW.orders.size / curW.orderers.size).toFixed(1) : 0, '1인당발송수량': curW.orderers.size ? +(curW.qty / curW.orderers.size).toFixed(1) : 0, '1인당구매금액': curW.orderers.size ? Math.round(curW.amt / curW.orderers.size) : 0, 교환율: _wkRate(curW.used, curW.qty) });
+  ordRowsHtml.push(fmtOrdRow(totRowLabel, 'wk-row-total', curW.orderers.size, curW.orders.size, curW.qty, curW.amt, curW.used, '__ALL__'));
+  ordExportRows.push({ 매체: totRowLabel, 주문자수: curW.orderers.size, 주문건수: curW.orders.size, 발송수량: curW.qty, '1인당주문횟수': curW.orderers.size ? +(curW.orders.size / curW.orderers.size).toFixed(1) : 0, '1인당발송수량': curW.orderers.size ? +(curW.qty / curW.orderers.size).toFixed(1) : 0, '1인당구매금액': curW.orderers.size ? Math.round(curW.amt / curW.orderers.size) : 0, 교환율: _wkRate(curW.used, curW.qty) });
 
   document.getElementById('wk-sub-media-ord').textContent = _wkTableMode === 'quarter'
     ? `${baseYear}년 분기별 주문 건수`
@@ -9597,7 +9599,7 @@ function wkRender() {
     });
     const yrTotQOrd = [1,2,3,4].reduce((s, q) => s + byQ[q].orders.size, 0);
     qOrdRows.push(`<tr class="wk-row-total">
-      <td>${_wkCat ? `${_wkCat} 합계` : '전체 합계'} (매체 선택 무관 유지)</td>
+      <td>${totRowLabel}</td>
       ${[1,2,3,4].map(q => `<td>${byQ[q].orders.size ? byQ[q].orders.size.toLocaleString() : '-'}</td>`).join('')}
       <td style="border-left:2px solid #cbd5e1;">${yrTotQOrd ? yrTotQOrd.toLocaleString() + '건' : '-'}</td>
     </tr>`);
@@ -9630,7 +9632,7 @@ function wkRender() {
     });
     const yrTotOrd = months12.reduce((s, ym) => s + (byMonth[ym] ? byMonth[ym].orders.size : 0), 0);
     mOrdRows.push(`<tr class="wk-row-total">
-      <td>${_wkCat ? `${_wkCat} 합계` : '전체 합계'} (매체 선택 무관 유지)</td>
+      <td>${totRowLabel}</td>
       ${months12.map(ym => `<td>${byMonth[ym] && byMonth[ym].orders.size ? byMonth[ym].orders.size.toLocaleString() : '-'}</td>`).join('')}
       <td style="border-left:2px solid #cbd5e1;">${yrTotOrd ? yrTotOrd.toLocaleString() + '건' : '-'}</td>
     </tr>`);
@@ -9792,6 +9794,7 @@ function wkRenderDaily(weekYmd) {
     if (r.w !== weekYmd || _WK_EXCLUDED_MEDIAS.has(r.m)) continue;
     const mName = codeToRowName.get(r.m) || (MEDIA_MAP[r.m] || r.m);
     if (_wkCat && !allowedRowNames.has(mName)) continue;
+    if (_wkSelectedMedias && !_wkSelectedMedias.has(mName)) continue;
     const dObj = byDay[r.d];
     if (!dObj) continue;
     dObj.amt += r.a; dObj.qty += r.q; dObj.used += r.u ? r.q : 0;
@@ -9875,6 +9878,7 @@ function wkRenderOrdererModal() {
     const r = _wkRows[i];
     if (!weekAllowed.has(r.w) || _WK_EXCLUDED_MEDIAS.has(r.m)) continue;
     const mName = codeToRowName.get(r.m) || (MEDIA_MAP[r.m] || r.m);
+    if (isAll && _wkSelectedMedias && !_wkSelectedMedias.has(mName)) continue;
     if (!isAll && mName !== _wkModalMedia) continue;
     let o = byOrderer.get(r.ok);
     if (!o) { o = { label: r.ol, orders: new Set(), qty: 0, amt: 0, used: 0 }; byOrderer.set(r.ok, o); }

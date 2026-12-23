@@ -8733,6 +8733,11 @@ function _wkMaskName(name) {
   return s[0] + '*'.repeat(s.length - 2) + s[s.length - 1];
 }
 
+// RM(금액권/상품권) 판별: 상품명에 금액권·상품권·교환권·주유권 또는 '1만원'·'5,000원' 같은 금액 표기가 있으면 RM(Y)
+function _wkIsRmGoods(name) {
+  return /금액권|상품권|교환권|주유권|\d[\d,]*\s*[천만]?\s*원/.test(String(name || ''));
+}
+
 // pinList(또는 orderList) 1행 -> 경량 정규화 객체
 function _wkNormalizeRow(r, idx) {
   const st = String(col(r, '쿠폰상태', '주문상태') || '').trim();
@@ -8741,7 +8746,9 @@ function _wkNormalizeRow(r, idx) {
   if (!d) return null;
   const ymd = fmtDate(d);
   const w = _wkMondayOf(d);
-  const mc = _wkMediaCodeOf(r);
+  const mcRaw = _wkMediaCodeOf(r);
+  const gName = String(col(r, '상품명') || '').trim();
+  const mc = mcRaw === 'ium' ? (_wkIsRmGoods(gName) ? 'ium_rm' : 'ium_gen') : mcRaw;
   const brand = String(col(r, '브랜드명', '브랜드', '교환처') || '').trim() || '(브랜드없음)';
   const sup = _wkSupplierOf(r);
   const q = safeNum(col(r, '수량')) || 1;
@@ -8847,7 +8854,10 @@ const _WK_SHEET_GROUPS = [
   ]},
   { name:'웨딩', rows:[['보내야주', ['md_bnyj']]] },
   { name:'API', rows:[['걷쥬', ['cnwalk']]] },
-  { name:'이음기프트', codes:['ium'], rows:[] },
+  { name:'이음기프트', rows:[
+      ['이음(일반)', ['ium_gen']],
+      ['이음(RM)', ['ium_rm']],
+  ]},
 ];
 
 // 매체 그룹 구조 생성 (_WK_SHEET_GROUPS 기준 + 데이터에만 있는 신규 매체 자동 포함)

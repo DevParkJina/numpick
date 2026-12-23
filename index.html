@@ -1503,32 +1503,33 @@
   <!-- 대시보드 컨텐츠 -->
   <div id="weekly-content" style="display:none;">
 
-    <!-- 상단 컨트롤 바 (좌·중·우 균형 배치 · 매체 선택 기본 접힘) -->
+    <!-- 상단 컨트롤 바 (1행: 보기 모드 탭 / 2행: 기준 주차·조회 연도 + 우측 버튼 / 3행: 대분류·매체 선택) -->
     <div class="wk-card" style="padding:14px 20px; overflow:visible;">
-      <!-- 1행: 좌(보기 모드) · 중(기간 선택) · 우(파일·저장·잠금) -->
-      <div style="display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:12px;">
-        <!-- 좌: 통합 보기 모드 (주간 / 월별 / 분기별) -->
+      <!-- 1행: 보기 모드 탭 -->
+      <div style="display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:10px; padding-bottom:12px; border-bottom:1px solid #f1f5f9;">
         <div id="wk-table-mode-bar" style="display:inline-flex; background:#f1f5f9; border-radius:9px; padding:3px; gap:2px;">
-          <button type="button" data-mode="week" onclick="wkSetTableMode('week')" class="tog-btn on" style="height:28px; padding:0 13px; border-radius:7px; font-size:12.5px; font-weight:600; border:none;">주간 보고</button>
-          <button type="button" data-mode="month" onclick="wkSetTableMode('month')" class="tog-btn off" style="height:28px; padding:0 13px; border-radius:7px; font-size:12.5px; font-weight:600; border:none; background:transparent;">월별 (1~12월)</button>
-          <button type="button" data-mode="quarter" onclick="wkSetTableMode('quarter')" class="tog-btn off" style="height:28px; padding:0 13px; border-radius:7px; font-size:12.5px; font-weight:600; border:none; background:transparent;">분기별 (1~4Q)</button>
+          <button type="button" data-mode="week" onclick="wkSetTableMode('week')" class="tog-btn on" style="height:30px; padding:0 16px; border-radius:7px; font-size:12.5px; font-weight:600; border:none;">주간 보고</button>
+          <button type="button" data-mode="month" onclick="wkSetTableMode('month')" class="tog-btn off" style="height:30px; padding:0 16px; border-radius:7px; font-size:12.5px; font-weight:600; border:none; background:transparent;">월별 (1~12월)</button>
+          <button type="button" data-mode="quarter" onclick="wkSetTableMode('quarter')" class="tog-btn off" style="height:30px; padding:0 16px; border-radius:7px; font-size:12.5px; font-weight:600; border:none; background:transparent;">분기별 (1~4Q)</button>
         </div>
+        <span id="wk-data-info" style="font-size:11.5px; color:#94a3b8;"></span>
+      </div>
 
-        <!-- 중: 기간 선택 (모드에 따라 단일 선택창으로 깔끔하게 전환) -->
-        <div style="display:flex; flex-wrap:wrap; align-items:center; justify-content:center; gap:10px; flex:1 1 auto;">
+      <!-- 2행: 좌측 기준 주차(또는 조회 연도) / 우측 끝 액션 버튼 -->
+      <div style="display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:12px; margin-top:12px;">
+        <div style="display:flex; align-items:center; gap:10px;">
           <div id="wk-ctrl-week" style="display:flex; align-items:center; gap:8px;">
-            <span style="font-size:11.5px; font-weight:700; color:#64748b;">기준 주차</span>
+            <span style="font-size:12px; font-weight:700; color:#475569; width:50px;">기준 주차</span>
             <select id="wk-base-week" onchange="wkRender()"
               style="border:1px solid #cbd5e1; border-radius:8px; padding:6px 12px; font-size:12.5px; font-weight:600; color:#0f172a; background:white; outline:none;"></select>
           </div>
           <div id="wk-ctrl-month" style="display:none; align-items:center; gap:8px;">
-            <span style="font-size:11.5px; font-weight:700; color:#64748b;">조회 연도</span>
+            <span style="font-size:12px; font-weight:700; color:#475569; width:50px;">조회 연도</span>
             <select id="wk-base-year" onchange="wkRender()"
               style="border:1px solid #cbd5e1; border-radius:8px; padding:6px 14px; min-width:140px; font-size:12.5px; font-weight:600; color:#0f172a; background:white; outline:none;"></select>
           </div>
         </div>
 
-        <!-- 우: 파일·저장·잠금 -->
         <div style="display:flex; flex-wrap:wrap; align-items:center; gap:6px;">
           <button type="button" class="wk-btn" onclick="document.getElementById('weekly-add-file').click()" title="새 주차 발송내역 파일을 기존 데이터에 합칩니다">+ 파일 추가</button>
           <input type="file" id="weekly-add-file" accept=".xlsx,.xls" multiple style="display:none" onchange="wkHandleFiles(event, true)">
@@ -1538,11 +1539,11 @@
         </div>
       </div>
 
-      <!-- 2행: 대분류 + 매체 선택(접이식) + 보유 기간 -->
+      <!-- 3행: 대분류 + 매체 선택(접이식) + 섹션 접기·펼치기 -->
       <div style="margin-top:12px; padding-top:11px; border-top:1px solid #f1f5f9;">
         <div style="display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:10px;">
           <div style="display:flex; align-items:center; flex-wrap:wrap; gap:10px;">
-            <span style="font-size:12px; font-weight:700; color:#475569;">대분류</span>
+            <span style="font-size:12px; font-weight:700; color:#475569; width:50px;">대분류</span>
             <div id="wk-cat-bar" style="display:flex; background:#f1f5f9; border-radius:8px; padding:3px; gap:2px; flex-wrap:wrap;">
               <button type="button" data-cat="" onclick="wkSetCat(this)" class="tog-btn on" style="height:26px; padding:0 13px; border-radius:6px; font-size:12px; font-weight:500; border:none;">전체</button>
               <button type="button" data-cat="부고답례몰" onclick="wkSetCat(this)" class="tog-btn off" style="height:26px; padding:0 13px; border-radius:6px; font-size:12px; font-weight:500; border:none; background:transparent;">부고답례몰</button>
@@ -1556,8 +1557,7 @@
               <span id="wk-media-caret" style="font-size:10px; color:#94a3b8;">▾</span>
             </button>
           </div>
-          <div style="display:flex; align-items:center; flex-wrap:wrap; gap:8px;">
-            <span id="wk-data-info" style="font-size:11.5px; color:#94a3b8;"></span>
+          <div style="display:flex; align-items:center; flex-wrap:wrap; gap:6px;">
             <button type="button" class="wk-btn" style="padding:3px 9px; font-size:11px; color:#64748b;" onclick="wkToggleAllSections(true)">전체 펼치기</button>
             <button type="button" class="wk-btn" style="padding:3px 9px; font-size:11px; color:#64748b;" onclick="wkToggleAllSections(false)">전체 접기</button>
           </div>

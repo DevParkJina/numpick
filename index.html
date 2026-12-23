@@ -6110,6 +6110,10 @@ function _showPreviewModal() {
       '_rm': get('_rm'), '_supplyPrice': get('_supplyPrice'),
     };
     if (fmt.postProcess) fmt.postProcess(item);
+    // 금액권·상품권·'1만원권' 등 금액 표기 상품은 RM을 자동으로 'Y'로 설정
+    if (_wkIsRmGoods(item['상품명']) || _wkIsRmGoods(rawName)) {
+      item['RM'] = 'Y';
+    }
     // 교환처 없으면 브랜드로 폴백 (모든 포맷 공통)
     if (!item['교환처'] && _brand) item['교환처'] = _brand;
     // 카테고리: 브랜드맵 → 공통설정 순으로 폴백
@@ -6130,7 +6134,7 @@ function _showPreviewModal() {
     const catSel = _CAT_OPTS.map(v => `<option value="${v}"${v===p['카테고리']?' selected':''}>${v||'— 선택 —'}</option>`).join('');
     return `<tr style="border-bottom:1px solid #f1f5f9;">
       <td style="padding:8px 10px;font-size:11px;">${p['공급사상품코드'] || '<span style="background:#fef3c7;color:#92400e;padding:2px 6px;border-radius:4px;font-weight:600;font-size:10px;">없음</span>'}</td>
-      <td style="padding:8px 10px;font-size:11px;max-width:200px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;" title="${p['상품명']}">${p['교환처']?`<span style="color:#6366f1;font-size:10px;font-weight:700;">[${p['교환처']}]</span> `:''}<span style="color:#0f172a;">${p['상품명']}</span></td>
+      <td style="padding:8px 10px;font-size:11px;max-width:200px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;" title="${p['상품명']}">${p['교환처']?`<span style="color:#6366f1;font-size:10px;font-weight:700;">[${p['교환처']}]</span> `:''}${p['RM']==='Y'?`<span style="background:#fef3c7;color:#92400e;padding:1px 5px;border-radius:4px;font-size:10px;font-weight:700;margin-right:4px;">RM Y</span>`:''}<span style="color:#0f172a;">${p['상품명']}</span></td>
       <td style="padding:8px 10px;font-size:11px;text-align:right;">${(p['소비자가']||0).toLocaleString()}</td>
       <td style="padding:8px 10px;font-size:12px;font-weight:700;color:#0f172a;text-align:right;">${(p['공급가']||0).toLocaleString()}</td>
       <td style="padding:8px 10px;font-size:11px;color:#64748b;">${p['유효일']||'–'}</td>
@@ -6287,7 +6291,7 @@ function rmRenderMoche() {
       <td style="padding:8px 12px;font-size:11px;">${p['공급사발급코드']||'–'}</td>
       <td style="padding:8px 12px;font-size:11px;">${p['교환처']||'–'}</td>
       <td style="padding:6px 8px;"><select onchange="_rmMocheList[${i}]['카테고리']=this.value" style="font-size:11px;padding:4px 6px;border:1px solid #e2e8f0;border-radius:6px;font-family:'Noto Sans KR',sans-serif;max-width:120px;background:white;">${_CAT_OPTS.map(v=>`<option value="${v}"${v===p['카테고리']?' selected':''}>${v||'— 선택 —'}</option>`).join('')}</select></td>
-      <td style="padding:8px 12px;max-width:180px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:11px;" title="${p['상품명']}">${p['상품명']}</td>
+      <td style="padding:8px 12px;max-width:180px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:11px;" title="${p['상품명']}">${p['RM']==='Y'?`<span style="background:#fef3c7;color:#92400e;padding:1px 5px;border-radius:4px;font-size:10px;font-weight:700;margin-right:4px;">RM Y</span>`:''}${p['상품명']}</td>
       <td style="padding:8px 12px;font-size:11px;">${(p['상품정상가']||0).toLocaleString()}</td>
       <td style="padding:8px 12px;font-size:11px;">${(p['소비자가']||0).toLocaleString()}</td>
       <td style="padding:8px 12px;"><span style="background:${p['공급수수료']<=0?'#d1fae5':'#fee2e2'};color:${p['공급수수료']<=0?'#065f46':'#991b1b'};padding:2px 7px;border-radius:20px;font-size:11px;font-weight:600;">${p['공급수수료']>0?'+':''}${p['공급수수료']}%</span></td>
@@ -6769,7 +6773,7 @@ function rsExport() {
     '상품정상가': num(r['상품정상가']),
     '소비자가':   num(r['소비자가']),
     '유효일':     String(r['유효일수'] ?? r['유효일'] ?? '').replace(/[^0-9]/g, ''),
-    'RM':         r['RM여부'] ?? r['RM'] ?? '',
+    'RM':         _wkIsRmGoods(r['상품명']) ? 'Y' : (r['RM여부'] ?? r['RM'] ?? ''),
     '상품상태':   '2',
     '판매타입':   r['판매타입'] || 'B2B',
     '상품설명':   r['상품설명'] || '',

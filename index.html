@@ -1583,7 +1583,6 @@
         <div class="wk-sec-title">
           <span id="wk-arrow-overview" class="wk-arrow">▼</span>
           <span>1. 전체 동향</span>
-          <span id="wk-sub-overview" class="wk-sec-sub"></span>
         </div>
         <div style="display:flex; align-items:center; gap:8px;" onclick="event.stopPropagation()">
           <div id="wk-span-wrap" style="display:flex; align-items:center; gap:5px;">
@@ -9147,12 +9146,6 @@ function wkRender() {
   const activeMonths = months12.filter(ym => ovMonth[ym] && ovMonth[ym].amt > 0).length;
   const activeQuarters = [1, 2, 3, 4].filter(q => ovQ[q].amt > 0).length;
 
-  document.getElementById('wk-sub-overview').textContent = _wkTableMode === 'month'
-    ? `${baseYear}년 1월 ~ 12월 · ${catTag} · 월별 추이`
-    : _wkTableMode === 'quarter'
-      ? `${baseYear}년 1~4분기 · ${catTag} · 분기별 추이`
-      : `${_wkRangeLabel(baseW)} 기준 · ${catTag} · ${shownWeeks.length}주 추이`;
-
   if (_wkTableMode === 'month' || _wkTableMode === 'quarter') {
     const isQ = _wkTableMode === 'quarter';
     document.getElementById('wk-kpis').innerHTML = `
@@ -9779,7 +9772,118 @@ function wkRender() {
   }
 
   _wkLastSnap = { baseW, baseYear, shownWeeks, codeToRowName, allowedRowNames, amtExportRows, monthAmtExportRows, ordExportRows, brandExportRows, byWeek, curW: ovCurW, totCmp: ovTotCmp, qtyCmp: ovQtyCmp, byQ };
+  _wkBindSortableTables();
   if (_wkDailyWeek) wkRenderDaily(_wkDailyWeek);
+}
+
+// 주간보고 표 오름차순/내림차순 정렬 (2. 매체별 거래금액, 3. 매체별 주문 수, 4. 브랜드 TOP 5)
+function _wkParseSortVal(txt) {
+  const s = String(txt || '').replace(/\s+/g, ' ').trim();
+  if (!s || s === '-') return null;
+  const cleaned = s.replace(/,/g, '').replace(/[원명건개회%▲▼+]/g, '').replace(/\/일/g, '').trim();
+  const n = Number(cleaned);
+  if (cleaned !== '' && !Number.isNaN(n)) return { isNum: true, val: n };
+  return { isNum: false, val: s };
+}
+function _wkBindSortableTables() {
+  const targets = [
+    { id: 'wk-media-amt-table', skipLast: false },
+    { id: 'wk-media-ord-table', skipLast: _wkTableMode === 'week' },
+    { id: 'wk-brand-table', skipLast: false }
+  ];
+  targets.forEach(({ id, skipLast }) => {
+    const wrap = document.getElementById(id);
+    if (!wrap) return;
+    const tbl = wrap.querySelector('table.wk-tbl');
+    if (!tbl || !tbl.tHead || !tbl.tBodies[0]) return;
+    const tbody = tbl.tBodies[0];
+    const headRows = Array.from(tbl.tHead.rows);
+    const leafThs = [];
+    if (headRows.length === 1) {
+      Array.from(headRows[0].cells).forEach((th, idx) => leafThs.push({ th, colIdx: idx }));
+    } else if (headRows.length >= 2) {
+      // 1행의 rowspan=2 첫 열 + 2행의 모든 리프 열
+      if (headRows[0].cells[0] && headRows[0].cells[0].rowSpan >= 2) {
+        leafThs.push({ th: headRows[0].cells[0], colIdx: 0 });
+      }
+      Array.from(headRows[1].cells).forEach((th, idx) => leafThs.push({ th, colIdx: idx + 1 }));
+    }
+    const maxIdx = leafThs.length - (skipLast ? 1 : 0);
+    // 원래 순서 저장
+    Array.from(tbody.rows).forEach((tr, i) => { tr.dataset.origIdx = String(i); });
+
+    leafThs.slice(0, maxIdx).forEach(({ th, colIdx }) => {
+      // 2번 표 2행의 일자별 클릭과 충돌 방지: 정렬 가능 헤더로 전환
+      if (id !== 'wk-overview-table') th.removeAttribute('onclick');
+      th.style.cursor = 'pointer';
+      th.style.userSelect = 'none';
+      const icon = document.createElement('span');
+      icon.className = 'wk-sort-icon';
+      icon.style.cssText = 'margin-left:4px; font-size:10px; color:#94a3b8;';
+      icon.textContent = '⇅';
+      th.appendChild(icon);
+
+      th.addEventListener('click', () => {
+        const prevDir = Number(th.dataset.sortDir || 0);
+        const nextDir = prevDir === 0 ? -1 : prevDir === -1 ? 1 : 0; // 내림차순 -> 오름차순 -> 기본순
+        leafThs.forEach(({ th: other }) => {
+          other.dataset.sortDir = '0';
+          const ic = other.querySelector('.wk-sort-icon');
+          if (ic) { ic.textContent = '⇅'; ic.style.color = '#94a3b8'; }
+        });
+        th.dataset.sortDir = String(nextDir);
+        icon.textContent = nextDir === -1 ? '▼' : nextDir === 1 ? '▲' : '⇅';
+        icon.style.color = nextDir === 0 ? '#94a3b8' : '#4f46e5';
+
+        const allRows = Array.from(tbody.rows);
+        const hasGroups = allRows.some(r => r.classList.contains('wk-row-group'));
+        const cmpRows = (a, b) => {
+          if (nextDir === 0) return Number(a.dataset.origIdx) - Number(b.dataset.origIdx);
+          const va = _wkParseSortVal(a.cells[colIdx] ? a.cells[colIdx].textContent : '');
+          const vb = _wkParseSortVal(b.cells[colIdx] ? b.cells[colIdx].textContent : '');
+          if (va === null && vb === null) return 0;
+          if (va === null) return 1;
+          if (vb === null) return -1;
+          if (va.isNum && vb.isNum) return (va.val - vb.val) * nextDir;
+          return String(va.val).localeCompare(String(vb.val), 'ko') * nextDir;
+        };
+
+        if (hasGroups) {
+          // 그룹 행 유지, 각 그룹 내 매체 행만 정렬, 합계 행은 맨 아래 고정
+          const frag = document.createDocumentFragment();
+          const totals = [];
+          let i = 0;
+          while (i < allRows.length) {
+            const row = allRows[i];
+            if (row.classList.contains('wk-row-total')) { totals.push(row); i++; continue; }
+            if (row.classList.contains('wk-row-group')) {
+              frag.appendChild(row);
+              i++;
+              const subs = [];
+              while (i < allRows.length && allRows[i].classList.contains('wk-row-sub')) {
+                subs.push(allRows[i]);
+                i++;
+              }
+              subs.sort(cmpRows).forEach(s => frag.appendChild(s));
+              continue;
+            }
+            frag.appendChild(row);
+            i++;
+          }
+          totals.forEach(t => frag.appendChild(t));
+          tbody.appendChild(frag);
+        } else {
+          const normals = allRows.filter(r => !r.classList.contains('wk-row-total'));
+          const totals = allRows.filter(r => r.classList.contains('wk-row-total'));
+          normals.sort(cmpRows);
+          const frag = document.createDocumentFragment();
+          normals.forEach(r => frag.appendChild(r));
+          totals.forEach(t => frag.appendChild(t));
+          tbody.appendChild(frag);
+        }
+      });
+    });
+  });
 }
 
 // 특정 주 일자별(월~일) 추이 펼쳐 보기

@@ -8779,10 +8779,32 @@ function wkReset() {
   if (_wkChart) { _wkChart.destroy(); _wkChart = null; }
 }
 
-// 매체 그룹 구조 생성 (SHEET_GROUPS 기준 + 데이터에만 있는 신규 매체 자동 포함)
+// 주간보고 전용 매체 그룹 구조 (기존 탭 SHEET_GROUPS와 독립 유지)
+const _WK_SHEET_GROUPS = [
+  { name:'부고', rows:[
+      ['우리부고', ['raon', 'md_wooribugo', 'jsbrothers']],
+      ['삼가', ['samga', 'md_samga']],
+      ['의전나라_자체답례', ['md_fdnara']],
+      ['아이리스', ['iris', 'md_iris']],
+      ['첫장', ['cheotjang', 'md_cheotjang']],
+      ['이엔씨컴퍼니_자체답례', ['md_enccompany']],
+      ['국민부고', ['kookminbugo', 'md_kookminbugo']],
+      ['하나부고', ['raon_hana']],
+      ['다솜', ['dasom']],
+      ['꽃길', ['flowergil']],
+      ['사하구민', ['md_sahaguminfh']],
+      ['그리온', ['md_grion']],
+      ['효성프라콘', ['md_hplus']],
+  ]},
+  { name:'웨딩', rows:[['보내야주', ['md_bnyj']]] },
+  { name:'API', rows:[['걷쥬', ['cnwalk']]] },
+  { name:'이음기프트', codes:['ium'], rows:[] },
+];
+
+// 매체 그룹 구조 생성 (_WK_SHEET_GROUPS 기준 + 데이터에만 있는 신규 매체 자동 포함)
 function _wkBuildMediaSchema(rows) {
   const knownCodes = new Set();
-  const groups = SHEET_GROUPS.map(g => {
+  const groups = _WK_SHEET_GROUPS.map(g => {
     const subRows = g.rows.filter(([, cs]) => cs && cs.length).map(([name, cs]) => {
       cs.forEach(c => knownCodes.add(c));
       return { name, codes: [...cs] };

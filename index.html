@@ -1522,6 +1522,13 @@
               <option value="999">보유 전체</option>
             </select>
           </div>
+          <div style="display:flex; align-items:center; gap:6px;">
+            <span style="font-size:11px; font-weight:700; color:#64748b;">표 보기</span>
+            <div id="wk-table-mode-bar" style="display:flex; background:#f1f5f9; border-radius:8px; padding:3px; gap:2px;">
+              <button type="button" data-mode="week" onclick="wkSetTableMode('week')" class="tog-btn on" style="height:26px; padding:0 11px; border-radius:6px; font-size:12px; font-weight:600; border:none;">주간 요약</button>
+              <button type="button" data-mode="month" onclick="wkSetTableMode('month')" class="tog-btn off" style="height:26px; padding:0 11px; border-radius:6px; font-size:12px; font-weight:600; border:none; background:transparent;">월별 전체 (1~12월)</button>
+            </div>
+          </div>
           <span id="wk-data-info" style="font-size:12px; color:#64748b;"></span>
         </div>
 
@@ -8587,6 +8594,7 @@ window.addEventListener('scroll', _dpClose, true);
 // ════════════════════════════════════════════════════
 let _wkRows = [];              // 정규화된 발송내역 행 목록 (중복 제거·취소 제외)
 let _wkCat = '';               // 대분류 필터 (''=전체, '부고답례몰', '웨딩답례몰', '자체몰', 'API')
+let _wkTableMode = 'week';     // 표 보기 모드 ('week'=주간 요약, 'month'=월별 전체 1~12월)
 let _wkSelectedMedias = null;  // null이면 전체 선택, Set이면 체크된 매체 표시명
 let _wkChart = null;
 let _wkLastSnap = null;        // 엑셀 내보내기·상세 모달용 최신 계산 스냅샷
@@ -8605,6 +8613,19 @@ function wkSetCat(btn) {
   const { groups } = _wkBuildMediaSchema(_wkRows);
   const visGroups = _wkCat ? groups.filter(g => g.name === _WK_CAT_TO_GROUP[_wkCat]) : groups;
   _wkRenderMediaChips(visGroups);
+  wkRender();
+}
+
+function wkSetTableMode(mode) {
+  _wkTableMode = mode === 'month' ? 'month' : 'week';
+  const bar = document.getElementById('wk-table-mode-bar');
+  if (bar) {
+    bar.querySelectorAll('button').forEach(b => {
+      const on = b.dataset.mode === _wkTableMode;
+      b.className = 'tog-btn ' + (on ? 'on' : 'off');
+      b.style.background = on ? '' : 'transparent';
+    });
+  }
   wkRender();
 }
 
@@ -8963,13 +8984,15 @@ function wkRender() {
   const byWeek = {};
   const byMonth = {};
   const byMediaMonth = {};
+  const byMediaMonthOrd = {};
   const byQ = { 1:{amt:0,qty:0,used:0,days:new Set()}, 2:{amt:0,qty:0,used:0,days:new Set()}, 3:{amt:0,qty:0,used:0,days:new Set()}, 4:{amt:0,qty:0,used:0,days:new Set()} };
   const byMediaQ = {};
   const ensureW = w => byWeek[w] || (byWeek[w] = { amt:0, qty:0, used:0, orders:new Set(), orderers:new Set(), byMedia:{}, byBrand:{} });
   const ensureM = (wo, m) => wo.byMedia[m] || (wo.byMedia[m] = { amt:0, qty:0, used:0, orders:new Set(), orderers:new Set() });
   const ensureB = (wo, b) => wo.byBrand[b] || (wo.byBrand[b] = { amt:0, qty:0, used:0 });
-  const ensureYM = ym => byMonth[ym] || (byMonth[ym] = { amt:0, qty:0, used:0, days:new Set() });
+  const ensureYM = ym => byMonth[ym] || (byMonth[ym] = { amt:0, qty:0, used:0, days:new Set(), orders:new Set() });
   const ensureMM = m => byMediaMonth[m] || (byMediaMonth[m] = {});
+  const ensureMMO = m => byMediaMonthOrd[m] || (byMediaMonthOrd[m] = {});
   const ensureMQ = m => byMediaQ[m] || (byMediaQ[m] = { 1:0, 2:0, 3:0, 4:0 });
 
   for (let i = 0; i < _wkRows.length; i++) {
@@ -8991,9 +9014,12 @@ function wkRender() {
 
     const ym = r.d.slice(0, 7);
     const ymo = ensureYM(ym);
-    ymo.amt += r.a; ymo.qty += r.q; ymo.used += r.u ? r.q : 0; ymo.days.add(r.d);
+    ymo.amt += r.a; ymo.qty += r.q; ymo.used += r.u ? r.q : 0; ymo.days.add(r.d); ymo.orders.add(r.o);
     const mm = ensureMM(mName);
     mm[ym] = (mm[ym] || 0) + r.a;
+    const mmo = ensureMMO(mName);
+    if (!mmo[ym]) mmo[ym] = new Set();
+    mmo[ym].add(r.o);
 
     if (r.d.slice(0, 4) === baseYear) {
       const qNum = Math.floor((Number(r.d.slice(5, 7)) - 1) / 3) + 1;
@@ -9121,53 +9147,97 @@ function wkRender() {
       ${qThs}
     </tr>`;
 
-  document.getElementById('wk-overview-table').innerHTML = `
-    <div style="font-size:11.5px; color:#64748b; margin-bottom:6px;">
-      주차 제목이나 차트 막대를 클릭하면 <strong>일자별(월~일) 추이</strong>가 펼쳐집니다 ·
-      <span style="color:#94a3b8;">증감률: 전주(1주 전) / 전월 동기(4주 전) / 전년 동기(52주 전) / 직전 4주 평균(앞 4주 평균)</span>
-    </div>
-    <table class="wk-tbl">
-      <thead>${grpHeadRow('구분 (전체)')}</thead>
-      <tbody>
-        <tr>
-          <td><strong>총 거래금액</strong></td>
-          <td style="font-weight:700; color:#3730a3;">${_wkWon(curW.amt)}</td>
-          <td>${_wkPctHtml(curW.amt, totCmp.wow)}</td>
-          <td>${_wkPctHtml(curW.amt, totCmp.mom)}</td>
-          <td>${_wkPctHtml(curW.amt, totCmp.yoy)}</td>
-          <td>${_wkPctHtml(curW.amt, totCmp.avg4)}</td>
-          ${tableWeeks.map((w, i) => `<td style="${i === 0 ? 'border-left:1.5px solid #e2e8f0;' : ''}">${byWeek[w] ? Math.round(byWeek[w].amt).toLocaleString() : '-'}</td>`).join('')}
-          ${[1,2,3,4].map((q, i) => `<td style="background:#fafbfc; font-weight:600; ${i === 0 ? 'border-left:2px solid #cbd5e1;' : ''}">${byQ[q].amt ? Math.round(byQ[q].amt).toLocaleString() : '-'}</td>`).join('')}
-        </tr>
-        <tr>
-          <td><strong>일 평균 발송 수</strong></td>
-          <td style="font-weight:700;">${Math.round(curW.qty / 7).toLocaleString()}</td>
-          <td>${_wkPctHtml(curW.qty / 7, qtyCmp.wow)}</td>
-          <td>${_wkPctHtml(curW.qty / 7, qtyCmp.mom)}</td>
-          <td>${_wkPctHtml(curW.qty / 7, qtyCmp.yoy)}</td>
-          <td>${_wkPctHtml(curW.qty / 7, qtyCmp.avg4)}</td>
-          ${tableWeeks.map((w, i) => `<td style="${i === 0 ? 'border-left:1.5px solid #e2e8f0;' : ''}">${byWeek[w] ? Math.round(byWeek[w].qty / 7).toLocaleString() : '-'}</td>`).join('')}
-          ${[1,2,3,4].map((q, i) => `<td style="background:#fafbfc; ${i === 0 ? 'border-left:2px solid #cbd5e1;' : ''}">${byQ[q].days.size ? Math.round(byQ[q].qty / byQ[q].days.size).toLocaleString() : '-'}</td>`).join('')}
-        </tr>
-        <tr>
-          <td><strong>교환율 (사용률)</strong></td>
-          <td style="font-weight:700;">${_wkRate(curW.used, curW.qty)}</td>
-          <td colspan="4" style="text-align:center; color:#94a3b8; font-size:11px;">쿠폰상태 ‘사용’ 기준</td>
-          ${tableWeeks.map((w, i) => `<td style="${i === 0 ? 'border-left:1.5px solid #e2e8f0;' : ''}">${byWeek[w] ? _wkRate(byWeek[w].used, byWeek[w].qty) : '-'}</td>`).join('')}
-          ${[1,2,3,4].map((q, i) => `<td style="background:#fafbfc; ${i === 0 ? 'border-left:2px solid #cbd5e1;' : ''}">${byQ[q].qty ? _wkRate(byQ[q].used, byQ[q].qty) : '-'}</td>`).join('')}
-        </tr>
-      </tbody>
-    </table>`;
+  const months12 = Array.from({ length: 12 }, (_, i) => `${baseYear}-${pad2(i + 1)}`);
+  const monthThs = months12.map((_, i) => `<th>${i + 1}월</th>`).join('');
+  const yrTotAmt = months12.reduce((s, ym) => s + (byMonth[ym] ? byMonth[ym].amt : 0), 0);
+  const yrTotQty = months12.reduce((s, ym) => s + (byMonth[ym] ? byMonth[ym].qty : 0), 0);
+  const yrTotUsed = months12.reduce((s, ym) => s + (byMonth[ym] ? byMonth[ym].used : 0), 0);
+  const yrTotDays = months12.reduce((s, ym) => s + (byMonth[ym] ? byMonth[ym].days.size : 0), 0);
 
-  // ── 2. 매체별 거래금액 (체크 해제 매체 숨김, 전체 합계 유지 + 직전 4주 + 분기 합계 맨 오른쪽) ──
+  if (_wkTableMode === 'month') {
+    document.getElementById('wk-overview-table').innerHTML = `
+      <div style="font-size:11.5px; color:#64748b; margin-bottom:6px;">
+        <strong>${baseYear}년 월별 전체 (1~12월)</strong> 기준 · 주간 비교를 보려면 상단 표 보기에서 <strong>주간 요약</strong>을 선택하세요
+      </div>
+      <table class="wk-tbl">
+        <thead>
+          <tr>
+            <th style="min-width:165px;">구분 (전체)</th>
+            ${monthThs}
+            <th style="background:#eef2ff; color:#3730a3; border-left:2px solid #cbd5e1;">${baseYear}년 합계</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><strong>총 거래금액</strong></td>
+            ${months12.map(ym => `<td>${byMonth[ym] && byMonth[ym].amt ? Math.round(byMonth[ym].amt).toLocaleString() : '-'}</td>`).join('')}
+            <td style="font-weight:700; color:#3730a3; background:#fafaff; border-left:2px solid #cbd5e1;">${yrTotAmt ? _wkWon(yrTotAmt) : '-'}</td>
+          </tr>
+          <tr>
+            <td><strong>일 평균 발송 수</strong></td>
+            ${months12.map(ym => `<td>${byMonth[ym] && byMonth[ym].days.size ? Math.round(byMonth[ym].qty / byMonth[ym].days.size).toLocaleString() : '-'}</td>`).join('')}
+            <td style="font-weight:700; background:#fafaff; border-left:2px solid #cbd5e1;">${yrTotDays ? Math.round(yrTotQty / yrTotDays).toLocaleString() : '-'}</td>
+          </tr>
+          <tr>
+            <td><strong>교환율 (사용률)</strong></td>
+            ${months12.map(ym => `<td>${byMonth[ym] && byMonth[ym].qty ? _wkRate(byMonth[ym].used, byMonth[ym].qty) : '-'}</td>`).join('')}
+            <td style="font-weight:700; background:#fafaff; border-left:2px solid #cbd5e1;">${yrTotQty ? _wkRate(yrTotUsed, yrTotQty) : '-'}</td>
+          </tr>
+        </tbody>
+      </table>`;
+  } else {
+    document.getElementById('wk-overview-table').innerHTML = `
+      <div style="font-size:11.5px; color:#64748b; margin-bottom:6px;">
+        주차 제목이나 차트 막대를 클릭하면 <strong>일자별(월~일) 추이</strong>가 펼쳐집니다 ·
+        <span style="color:#94a3b8;">증감률: 전주(1주 전) / 전월 동기(4주 전) / 전년 동기(52주 전) / 직전 4주 평균(앞 4주 평균)</span>
+      </div>
+      <table class="wk-tbl">
+        <thead>${grpHeadRow('구분 (전체)')}</thead>
+        <tbody>
+          <tr>
+            <td><strong>총 거래금액</strong></td>
+            <td style="font-weight:700; color:#3730a3;">${_wkWon(curW.amt)}</td>
+            <td>${_wkPctHtml(curW.amt, totCmp.wow)}</td>
+            <td>${_wkPctHtml(curW.amt, totCmp.mom)}</td>
+            <td>${_wkPctHtml(curW.amt, totCmp.yoy)}</td>
+            <td>${_wkPctHtml(curW.amt, totCmp.avg4)}</td>
+            ${tableWeeks.map((w, i) => `<td style="${i === 0 ? 'border-left:1.5px solid #e2e8f0;' : ''}">${byWeek[w] ? Math.round(byWeek[w].amt).toLocaleString() : '-'}</td>`).join('')}
+            ${[1,2,3,4].map((q, i) => `<td style="background:#fafbfc; font-weight:600; ${i === 0 ? 'border-left:2px solid #cbd5e1;' : ''}">${byQ[q].amt ? Math.round(byQ[q].amt).toLocaleString() : '-'}</td>`).join('')}
+          </tr>
+          <tr>
+            <td><strong>일 평균 발송 수</strong></td>
+            <td style="font-weight:700;">${Math.round(curW.qty / 7).toLocaleString()}</td>
+            <td>${_wkPctHtml(curW.qty / 7, qtyCmp.wow)}</td>
+            <td>${_wkPctHtml(curW.qty / 7, qtyCmp.mom)}</td>
+            <td>${_wkPctHtml(curW.qty / 7, qtyCmp.yoy)}</td>
+            <td>${_wkPctHtml(curW.qty / 7, qtyCmp.avg4)}</td>
+            ${tableWeeks.map((w, i) => `<td style="${i === 0 ? 'border-left:1.5px solid #e2e8f0;' : ''}">${byWeek[w] ? Math.round(byWeek[w].qty / 7).toLocaleString() : '-'}</td>`).join('')}
+            ${[1,2,3,4].map((q, i) => `<td style="background:#fafbfc; ${i === 0 ? 'border-left:2px solid #cbd5e1;' : ''}">${byQ[q].days.size ? Math.round(byQ[q].qty / byQ[q].days.size).toLocaleString() : '-'}</td>`).join('')}
+          </tr>
+          <tr>
+            <td><strong>교환율 (사용률)</strong></td>
+            <td style="font-weight:700;">${_wkRate(curW.used, curW.qty)}</td>
+            <td colspan="4" style="text-align:center; color:#94a3b8; font-size:11px;">쿠폰상태 ‘사용’ 기준</td>
+            ${tableWeeks.map((w, i) => `<td style="${i === 0 ? 'border-left:1.5px solid #e2e8f0;' : ''}">${byWeek[w] ? _wkRate(byWeek[w].used, byWeek[w].qty) : '-'}</td>`).join('')}
+            ${[1,2,3,4].map((q, i) => `<td style="background:#fafbfc; ${i === 0 ? 'border-left:2px solid #cbd5e1;' : ''}">${byQ[q].qty ? _wkRate(byQ[q].used, byQ[q].qty) : '-'}</td>`).join('')}
+          </tr>
+        </tbody>
+      </table>`;
+  }
+
+  // ── 2. 매체별 거래금액 (체크 해제 매체 숨김, 전체 합계 유지) ──
   const getMediaAmt = (w, name) => (byWeek[w] && byWeek[w].byMedia[name]) ? byWeek[w].byMedia[name].amt : 0;
   const getGroupAmt = (w, grp) => grp.rows.reduce((s, sr) => s + getMediaAmt(w, sr.name), 0);
   const getMediaQ = (name, q) => (byMediaQ[name] ? byMediaQ[name][q] : 0);
   const getGroupQ = (grp, q) => grp.rows.reduce((s, sr) => s + getMediaQ(sr.name, q), 0);
+  const getMediaM = (name, ym) => (byMediaMonth[name] ? (byMediaMonth[name][ym] || 0) : 0);
+  const getGroupM = (grp, ym) => grp.rows.reduce((s, sr) => s + getMediaM(sr.name, ym), 0);
 
   let hiddenCount = 0;
   const amtRowsHtml = [];
   const amtExportRows = [];
+  const monthAmtExportRows = [];
+  const monthAmtRowsHtml = [];
 
   groups.forEach(grp => {
     const visibleSubs = grp.rows.filter(sr => _wkSelectedMedias.has(sr.name));
@@ -9188,6 +9258,17 @@ function wkRender() {
     </tr>`);
     amtExportRows.push({ 구분: `[${grp.name}]`, 기준주_거래금액: gCur, WoW: _wkPctPlain(gCur, gCmp.wow), MoM: _wkPctPlain(gCur, gCmp.mom), YoY: _wkPctPlain(gCur, gCmp.yoy), 직전4주평균: _wkPctPlain(gCur, gCmp.avg4), '1분기': getGroupQ(grp, 1), '2분기': getGroupQ(grp, 2), '3분기': getGroupQ(grp, 3), '4분기': getGroupQ(grp, 4) });
 
+    const gYrSum = months12.reduce((s, ym) => s + getGroupM(grp, ym), 0);
+    monthAmtRowsHtml.push(`<tr class="wk-row-group">
+      <td>${grp.name}</td>
+      ${months12.map(ym => `<td>${getGroupM(grp, ym) ? Math.round(getGroupM(grp, ym)).toLocaleString() : '-'}</td>`).join('')}
+      <td style="font-weight:700; border-left:2px solid #cbd5e1;">${gYrSum ? _wkWon(gYrSum) : '-'}</td>
+    </tr>`);
+    const gExpM = { 구분: `[${grp.name}]` };
+    months12.forEach((ym, i) => { gExpM[`${i + 1}월`] = getGroupM(grp, ym); });
+    gExpM[`${baseYear}년_합계`] = gYrSum;
+    monthAmtExportRows.push(gExpM);
+
     visibleSubs.forEach(sr => {
       const mCur = getMediaAmt(baseW, sr.name);
       const mCmp = _wkCompare4(w => getMediaAmt(w, sr.name), baseW, weekSet);
@@ -9202,6 +9283,17 @@ function wkRender() {
         ${[1,2,3,4].map((q, i) => `<td style="background:#fafbfc; ${i === 0 ? 'border-left:2px solid #cbd5e1;' : ''}">${getMediaQ(sr.name, q) ? Math.round(getMediaQ(sr.name, q)).toLocaleString() : '-'}</td>`).join('')}
       </tr>`);
       amtExportRows.push({ 구분: sr.name, 기준주_거래금액: mCur, WoW: _wkPctPlain(mCur, mCmp.wow), MoM: _wkPctPlain(mCur, mCmp.mom), YoY: _wkPctPlain(mCur, mCmp.yoy), 직전4주평균: _wkPctPlain(mCur, mCmp.avg4), '1분기': getMediaQ(sr.name, 1), '2분기': getMediaQ(sr.name, 2), '3분기': getMediaQ(sr.name, 3), '4분기': getMediaQ(sr.name, 4) });
+
+      const mYrSum = months12.reduce((s, ym) => s + getMediaM(sr.name, ym), 0);
+      monthAmtRowsHtml.push(`<tr class="wk-row-sub">
+        <td>${sr.name}</td>
+        ${months12.map(ym => `<td>${getMediaM(sr.name, ym) ? Math.round(getMediaM(sr.name, ym)).toLocaleString() : '-'}</td>`).join('')}
+        <td style="font-weight:600; background:#fafbfc; border-left:2px solid #cbd5e1;">${mYrSum ? _wkWon(mYrSum) : '-'}</td>
+      </tr>`);
+      const mExpM = { 구분: sr.name };
+      months12.forEach((ym, i) => { mExpM[`${i + 1}월`] = getMediaM(sr.name, ym); });
+      mExpM[`${baseYear}년_합계`] = mYrSum;
+      monthAmtExportRows.push(mExpM);
     });
   });
 
@@ -9218,12 +9310,27 @@ function wkRender() {
   </tr>`);
   amtExportRows.push({ 구분: '합계', 기준주_거래금액: curW.amt, WoW: _wkPctPlain(curW.amt, totCmp.wow), MoM: _wkPctPlain(curW.amt, totCmp.mom), YoY: _wkPctPlain(curW.amt, totCmp.yoy), 직전4주평균: _wkPctPlain(curW.amt, totCmp.avg4), '1분기': byQ[1].amt, '2분기': byQ[2].amt, '3분기': byQ[3].amt, '4분기': byQ[4].amt });
 
-  document.getElementById('wk-sub-media-amt').textContent = hiddenCount ? `${hiddenCount}개 매체 숨김 중 (합계 유지)` : '전체 매체 표시 중';
-  document.getElementById('wk-media-amt-table').innerHTML = `
-    <table class="wk-tbl">
-      <thead>${grpHeadRow('매체')}</thead>
-      <tbody>${amtRowsHtml.join('')}</tbody>
-    </table>`;
+  monthAmtRowsHtml.push(`<tr class="wk-row-total">
+    <td>${_wkCat ? `${_wkCat} 합계` : '전체 합계'} (매체 선택 무관 유지)</td>
+    ${months12.map(ym => `<td>${byMonth[ym] && byMonth[ym].amt ? Math.round(byMonth[ym].amt).toLocaleString() : '-'}</td>`).join('')}
+    <td style="border-left:2px solid #cbd5e1;">${yrTotAmt ? _wkWon(yrTotAmt) : '-'}</td>
+  </tr>`);
+  const totExpM = { 구분: '합계' };
+  months12.forEach((ym, i) => { totExpM[`${i + 1}월`] = byMonth[ym] ? byMonth[ym].amt : 0; });
+  totExpM[`${baseYear}년_합계`] = yrTotAmt;
+  monthAmtExportRows.push(totExpM);
+
+  const hideNote = hiddenCount ? `${hiddenCount}개 매체 숨김 중 (합계 유지)` : '전체 매체 표시 중';
+  document.getElementById('wk-sub-media-amt').textContent = _wkTableMode === 'month' ? `${baseYear}년 1~12월 · ${hideNote}` : hideNote;
+  document.getElementById('wk-media-amt-table').innerHTML = _wkTableMode === 'month'
+    ? `<table class="wk-tbl">
+        <thead><tr><th style="min-width:165px;">매체</th>${monthThs}<th style="background:#eef2ff; color:#3730a3; border-left:2px solid #cbd5e1;">${baseYear}년 합계</th></tr></thead>
+        <tbody>${monthAmtRowsHtml.join('')}</tbody>
+      </table>`
+    : `<table class="wk-tbl">
+        <thead>${grpHeadRow('매체')}</thead>
+        <tbody>${amtRowsHtml.join('')}</tbody>
+      </table>`;
 
   // ── 3. 매체별 주문 수 · 주문자 분석 ──
   const ordRowsHtml = [];
@@ -9275,24 +9382,62 @@ function wkRender() {
   ordRowsHtml.push(fmtOrdRow('전체 합계 (매체 선택 무관 유지)', 'wk-row-total', curW.orderers.size, curW.orders.size, curW.qty, curW.amt, curW.used, '__ALL__'));
   ordExportRows.push({ 매체: '전체 합계', 주문자수: curW.orderers.size, 주문건수: curW.orders.size, 발송수량: curW.qty, '1인당주문횟수': curW.orderers.size ? +(curW.orders.size / curW.orderers.size).toFixed(1) : 0, '1인당발송수량': curW.orderers.size ? +(curW.qty / curW.orderers.size).toFixed(1) : 0, '1인당구매금액': curW.orderers.size ? Math.round(curW.amt / curW.orderers.size) : 0, 교환율: _wkRate(curW.used, curW.qty) });
 
-  document.getElementById('wk-sub-media-ord').textContent = `${_wkRangeLabel(baseW)} 기준 · 주문자 ${curW.orderers.size.toLocaleString()}명`;
-  document.getElementById('wk-media-ord-table').innerHTML = `
-    <table class="wk-tbl">
-      <thead>
-        <tr>
-          <th style="min-width:170px;">매체</th>
-          <th>주문자 수</th>
-          <th>주문 건수</th>
-          <th>발송 수량</th>
-          <th>1인당 주문 횟수</th>
-          <th>1인당 발송 수량</th>
-          <th>1인당 구매금액</th>
-          <th>교환율</th>
-          <th style="text-align:center;">상세 조회</th>
-        </tr>
-      </thead>
-      <tbody>${ordRowsHtml.join('')}</tbody>
-    </table>`;
+  document.getElementById('wk-sub-media-ord').textContent = _wkTableMode === 'month'
+    ? `${baseYear}년 1~12월 월별 주문 건수`
+    : `${_wkRangeLabel(baseW)} 기준 · 주문자 ${curW.orderers.size.toLocaleString()}명`;
+
+  if (_wkTableMode === 'month') {
+    const getMediaMOrd = (name, ym) => (byMediaMonthOrd[name] && byMediaMonthOrd[name][ym]) ? byMediaMonthOrd[name][ym].size : 0;
+    const getGroupMOrd = (grp, ym) => grp.rows.reduce((s, sr) => s + getMediaMOrd(sr.name, ym), 0);
+    const mOrdRows = [];
+    groups.forEach(grp => {
+      const visibleSubs = grp.rows.filter(sr => _wkSelectedMedias.has(sr.name));
+      if (!visibleSubs.length) return;
+      const gSum = months12.reduce((s, ym) => s + getGroupMOrd(grp, ym), 0);
+      mOrdRows.push(`<tr class="wk-row-group">
+        <td>${grp.name}</td>
+        ${months12.map(ym => `<td>${getGroupMOrd(grp, ym) ? getGroupMOrd(grp, ym).toLocaleString() : '-'}</td>`).join('')}
+        <td style="font-weight:700; border-left:2px solid #cbd5e1;">${gSum ? gSum.toLocaleString() + '건' : '-'}</td>
+      </tr>`);
+      visibleSubs.forEach(sr => {
+        const mSum = months12.reduce((s, ym) => s + getMediaMOrd(sr.name, ym), 0);
+        mOrdRows.push(`<tr class="wk-row-sub">
+          <td>${sr.name}</td>
+          ${months12.map(ym => `<td>${getMediaMOrd(sr.name, ym) ? getMediaMOrd(sr.name, ym).toLocaleString() : '-'}</td>`).join('')}
+          <td style="font-weight:600; background:#fafbfc; border-left:2px solid #cbd5e1;">${mSum ? mSum.toLocaleString() + '건' : '-'}</td>
+        </tr>`);
+      });
+    });
+    const yrTotOrd = months12.reduce((s, ym) => s + (byMonth[ym] ? byMonth[ym].orders.size : 0), 0);
+    mOrdRows.push(`<tr class="wk-row-total">
+      <td>${_wkCat ? `${_wkCat} 합계` : '전체 합계'} (매체 선택 무관 유지)</td>
+      ${months12.map(ym => `<td>${byMonth[ym] && byMonth[ym].orders.size ? byMonth[ym].orders.size.toLocaleString() : '-'}</td>`).join('')}
+      <td style="border-left:2px solid #cbd5e1;">${yrTotOrd ? yrTotOrd.toLocaleString() + '건' : '-'}</td>
+    </tr>`);
+    document.getElementById('wk-media-ord-table').innerHTML = `
+      <table class="wk-tbl">
+        <thead><tr><th style="min-width:170px;">매체</th>${monthThs}<th style="background:#eef2ff; color:#3730a3; border-left:2px solid #cbd5e1;">${baseYear}년 합계</th></tr></thead>
+        <tbody>${mOrdRows.join('')}</tbody>
+      </table>`;
+  } else {
+    document.getElementById('wk-media-ord-table').innerHTML = `
+      <table class="wk-tbl">
+        <thead>
+          <tr>
+            <th style="min-width:170px;">매체</th>
+            <th>주문자 수</th>
+            <th>주문 건수</th>
+            <th>발송 수량</th>
+            <th>1인당 주문 횟수</th>
+            <th>1인당 발송 수량</th>
+            <th>1인당 구매금액</th>
+            <th>교환율</th>
+            <th style="text-align:center;">상세 조회</th>
+          </tr>
+        </thead>
+        <tbody>${ordRowsHtml.join('')}</tbody>
+      </table>`;
+  }
 
   // ── 4. 브랜드 TOP 5 ──
   const topBrands = Object.entries(curW.byBrand)
@@ -9332,7 +9477,7 @@ function wkRender() {
       <tbody>${brandRowsHtml.join('')}</tbody>
     </table>` : '<div style="padding:32px; text-align:center; color:#94a3b8;">브랜드 데이터가 없습니다.</div>';
 
-  _wkLastSnap = { baseW, shownWeeks, codeToRowName, allowedRowNames, amtExportRows, ordExportRows, brandExportRows, byWeek, curW, totCmp, qtyCmp, byQ };
+  _wkLastSnap = { baseW, baseYear, shownWeeks, codeToRowName, allowedRowNames, amtExportRows, monthAmtExportRows, ordExportRows, brandExportRows, byWeek, curW, totCmp, qtyCmp, byQ };
   if (_wkDailyWeek) wkRenderDaily(_wkDailyWeek);
 }
 
@@ -9510,7 +9655,7 @@ function wkRenderOrdererModal() {
 // 주간보고 엑셀 내보내기
 function wkExportExcel() {
   if (!_wkLastSnap) { alert('먼저 발송내역(pinList) 파일을 올려주세요.'); return; }
-  const { baseW, curW, totCmp, qtyCmp, amtExportRows, ordExportRows, brandExportRows } = _wkLastSnap;
+  const { baseW, baseYear, curW, totCmp, qtyCmp, amtExportRows, monthAmtExportRows, ordExportRows, brandExportRows } = _wkLastSnap;
   const wb = XLSX.utils.book_new();
   const ovRows = [
     { 구분: '총 거래금액', 기준주: curW.amt, WoW: _wkPctPlain(curW.amt, totCmp.wow), MoM: _wkPctPlain(curW.amt, totCmp.mom), YoY: _wkPctPlain(curW.amt, totCmp.yoy), 직전4주평균: _wkPctPlain(curW.amt, totCmp.avg4) },
@@ -9519,6 +9664,9 @@ function wkExportExcel() {
   ];
   XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(ovRows), '1_전체동향');
   XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(amtExportRows), '2_매체별_거래금액');
+  if (monthAmtExportRows && monthAmtExportRows.length) {
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(monthAmtExportRows), `2_월별거래금액_${baseYear}`);
+  }
   XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(ordExportRows), '3_매체별_주문수');
   XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(brandExportRows), '4_브랜드_TOP5');
   XLSX.writeFile(wb, `NyumPick_주간보고_${baseW}.xlsx`);

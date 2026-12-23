@@ -1503,8 +1503,8 @@
   <!-- 대시보드 컨텐츠 -->
   <div id="weekly-content" style="display:none;">
 
-    <!-- 상단 컨트롤 바 (좌·중·우 균형 배치) -->
-    <div class="wk-card" style="padding:16px 20px; overflow:visible;">
+    <!-- 상단 컨트롤 바 (좌·중·우 균형 배치 · 매체 선택 기본 접힘) -->
+    <div class="wk-card" style="padding:14px 20px; overflow:visible;">
       <!-- 1행: 좌(보기 모드) · 중(기간 선택) · 우(파일·저장·잠금) -->
       <div style="display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:12px;">
         <!-- 좌: 통합 보기 모드 -->
@@ -1519,12 +1519,12 @@
             <div style="display:flex; align-items:center; gap:6px;">
               <span style="font-size:11.5px; font-weight:700; color:#64748b;">기준 주차</span>
               <select id="wk-base-week" onchange="wkRender()"
-                style="border:1px solid #cbd5e1; border-radius:8px; padding:6px 10px; font-size:12.5px; font-weight:600; color:#0f172a; background:white; outline:none;"></select>
+                style="border:1px solid #cbd5e1; border-radius:8px; padding:6px 12px; font-size:12.5px; font-weight:600; color:#0f172a; background:white; outline:none;"></select>
             </div>
             <div style="display:flex; align-items:center; gap:6px;">
               <span style="font-size:11.5px; font-weight:700; color:#64748b;">차트 기간</span>
               <select id="wk-span-weeks" onchange="wkRender()"
-                style="border:1px solid #cbd5e1; border-radius:8px; padding:6px 10px; font-size:12.5px; color:#334155; background:white; outline:none;">
+                style="border:1px solid #cbd5e1; border-radius:8px; padding:6px 12px; font-size:12.5px; color:#334155; background:white; outline:none;">
                 <option value="26" selected>최근 6개월 (26주)</option>
                 <option value="13">최근 3개월 (13주)</option>
                 <option value="52">최근 1년 (52주)</option>
@@ -1532,11 +1532,10 @@
               </select>
             </div>
           </div>
-          <div id="wk-ctrl-month" style="display:none; flex-wrap:wrap; align-items:center; gap:10px;">
+          <div id="wk-ctrl-month" style="display:none; flex-wrap:wrap; align-items:center; gap:8px;">
             <span style="font-size:11.5px; font-weight:700; color:#64748b;">조회 연도</span>
             <select id="wk-base-year" onchange="wkRender()"
-              style="border:1px solid #cbd5e1; border-radius:8px; padding:6px 12px; font-size:12.5px; font-weight:600; color:#0f172a; background:white; outline:none;"></select>
-            <span style="font-size:11.5px; color:#94a3b8;">KPI · 차트 · 표 모두 1~12월 월별 기준으로 통일됩니다</span>
+              style="border:1px solid #cbd5e1; border-radius:8px; padding:6px 14px; min-width:165px; font-size:12.5px; font-weight:600; color:#0f172a; background:white; outline:none;"></select>
           </div>
         </div>
 
@@ -1546,40 +1545,46 @@
           <input type="file" id="weekly-add-file" accept=".xlsx,.xls" multiple style="display:none" onchange="wkHandleFiles(event, true)">
           <button type="button" class="wk-btn wk-btn-pri" onclick="wkExportExcel()">엑셀 저장</button>
           <button type="button" id="lock-btn-weekly" class="lock-btn" onclick="toggleLock('weekly')">🔓 편집</button>
-          <button type="button" class="wk-btn" onclick="wkReset()" style="color:#94a3b8;">초기화</button>
+          <button type="button" onclick="wkReset()" style="background:none; border:none; padding:4px 6px; font-size:11.5px; color:#94a3b8; cursor:pointer;" title="업로드된 주간보고 데이터 초기화">초기화</button>
         </div>
       </div>
 
-      <!-- 2행: 대분류 + 보유 기간 / 섹션 접기·펼치기 -->
-      <div style="margin-top:14px; padding-top:12px; border-top:1px solid #f1f5f9;">
-        <div style="display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:10px; margin-bottom:12px;">
+      <!-- 2행: 대분류 + 매체 선택(접이식) + 보유 기간 -->
+      <div style="margin-top:12px; padding-top:11px; border-top:1px solid #f1f5f9;">
+        <div style="display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:10px;">
           <div style="display:flex; align-items:center; flex-wrap:wrap; gap:10px;">
-            <span style="font-size:12px; font-weight:700; color:#334155; width:46px; flex-shrink:0;">대분류</span>
+            <span style="font-size:12px; font-weight:700; color:#475569;">대분류</span>
             <div id="wk-cat-bar" style="display:flex; background:#f1f5f9; border-radius:8px; padding:3px; gap:2px; flex-wrap:wrap;">
-              <button type="button" data-cat="" onclick="wkSetCat(this)" class="tog-btn on" style="height:26px; padding:0 14px; border-radius:6px; font-size:12px; font-weight:500; border:none;">전체</button>
-              <button type="button" data-cat="부고답례몰" onclick="wkSetCat(this)" class="tog-btn off" style="height:26px; padding:0 14px; border-radius:6px; font-size:12px; font-weight:500; border:none; background:transparent;">부고답례몰</button>
-              <button type="button" data-cat="웨딩답례몰" onclick="wkSetCat(this)" class="tog-btn off" style="height:26px; padding:0 14px; border-radius:6px; font-size:12px; font-weight:500; border:none; background:transparent;">웨딩답례몰</button>
-              <button type="button" data-cat="자체몰" onclick="wkSetCat(this)" class="tog-btn off" style="height:26px; padding:0 14px; border-radius:6px; font-size:12px; font-weight:500; border:none; background:transparent;">자체몰</button>
-              <button type="button" data-cat="API" onclick="wkSetCat(this)" class="tog-btn off" style="height:26px; padding:0 14px; border-radius:6px; font-size:12px; font-weight:500; border:none; background:transparent;">API</button>
+              <button type="button" data-cat="" onclick="wkSetCat(this)" class="tog-btn on" style="height:26px; padding:0 13px; border-radius:6px; font-size:12px; font-weight:500; border:none;">전체</button>
+              <button type="button" data-cat="부고답례몰" onclick="wkSetCat(this)" class="tog-btn off" style="height:26px; padding:0 13px; border-radius:6px; font-size:12px; font-weight:500; border:none; background:transparent;">부고답례몰</button>
+              <button type="button" data-cat="웨딩답례몰" onclick="wkSetCat(this)" class="tog-btn off" style="height:26px; padding:0 13px; border-radius:6px; font-size:12px; font-weight:500; border:none; background:transparent;">웨딩답례몰</button>
+              <button type="button" data-cat="자체몰" onclick="wkSetCat(this)" class="tog-btn off" style="height:26px; padding:0 13px; border-radius:6px; font-size:12px; font-weight:500; border:none; background:transparent;">자체몰</button>
+              <button type="button" data-cat="API" onclick="wkSetCat(this)" class="tog-btn off" style="height:26px; padding:0 13px; border-radius:6px; font-size:12px; font-weight:500; border:none; background:transparent;">API</button>
             </div>
+            <button type="button" id="wk-media-toggle-btn" class="wk-btn" onclick="wkToggleMediaPanel()" style="height:30px; padding:0 12px; font-size:12px; font-weight:600; color:#475569; display:inline-flex; align-items:center; gap:5px;">
+              <span>매체 선택</span>
+              <span id="wk-media-count" style="font-size:11px; color:#64748b;"></span>
+              <span id="wk-media-caret" style="font-size:10px; color:#94a3b8;">▾</span>
+            </button>
           </div>
           <div style="display:flex; align-items:center; flex-wrap:wrap; gap:8px;">
-            <span id="wk-data-info" style="font-size:11.5px; color:#64748b;"></span>
-            <button type="button" class="wk-btn" style="padding:3px 9px; font-size:11px;" onclick="wkToggleAllSections(true)">전체 펼치기</button>
-            <button type="button" class="wk-btn" style="padding:3px 9px; font-size:11px;" onclick="wkToggleAllSections(false)">전체 접기</button>
+            <span id="wk-data-info" style="font-size:11.5px; color:#94a3b8;"></span>
+            <button type="button" class="wk-btn" style="padding:3px 9px; font-size:11px; color:#64748b;" onclick="wkToggleAllSections(true)">전체 펼치기</button>
+            <button type="button" class="wk-btn" style="padding:3px 9px; font-size:11px; color:#64748b;" onclick="wkToggleAllSections(false)">전체 접기</button>
           </div>
         </div>
-        <div style="display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:8px; margin-bottom:8px;">
-          <div style="display:flex; align-items:center; gap:8px;">
-            <span style="font-size:12px; font-weight:700; color:#334155;">매체 선택</span>
-            <span style="font-size:11px; color:#94a3b8;">체크 해제한 매체는 표에서 숨기며, 합계는 그대로 유지됩니다</span>
+
+        <!-- 매체 선택 패널 (기본 접힘 · 클릭 시 펼침) -->
+        <div id="wk-media-panel" style="display:none; margin-top:12px; padding:12px 14px; border-radius:10px; background:#f8fafc; border:1px solid #e2e8f0;">
+          <div style="display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:8px; margin-bottom:10px;">
+            <span style="font-size:11.5px; color:#64748b;">체크 해제한 매체는 표에서 숨기며, <strong>전체 합계는 그대로 유지</strong>됩니다.</span>
+            <div style="display:flex; gap:6px;">
+              <button type="button" class="wk-btn" style="padding:3px 10px; font-size:11px; background:white;" onclick="wkSetAllMedias(true)">전체 선택</button>
+              <button type="button" class="wk-btn" style="padding:3px 10px; font-size:11px; background:white;" onclick="wkSetAllMedias(false)">전체 해제</button>
+            </div>
           </div>
-          <div style="display:flex; gap:6px;">
-            <button type="button" class="wk-btn" style="padding:3px 10px; font-size:11px;" onclick="wkSetAllMedias(true)">전체 선택</button>
-            <button type="button" class="wk-btn" style="padding:3px 10px; font-size:11px;" onclick="wkSetAllMedias(false)">전체 해제</button>
-          </div>
+          <div id="wk-media-chips" style="display:flex; flex-wrap:wrap; gap:6px;"></div>
         </div>
-        <div id="wk-media-chips" style="display:flex; flex-wrap:wrap; gap:6px;"></div>
       </div>
     </div>
 
@@ -8884,7 +8889,7 @@ function wkOnDataReady() {
   const ySel = document.getElementById('wk-base-year');
   if (ySel) {
     const prevY = ySel.value;
-    ySel.innerHTML = [...years].reverse().map(y => `<option value="${y}">${y}년 전체 (1월 ~ 12월)</option>`).join('');
+    ySel.innerHTML = [...years].reverse().map(y => `<option value="${y}">${y}년 (1~12월)</option>`).join('');
     if (prevY && years.includes(prevY)) ySel.value = prevY;
   }
 
@@ -8907,13 +8912,25 @@ function wkOnDataReady() {
   wkRender();
 }
 
+function wkToggleMediaPanel() {
+  const panel = document.getElementById('wk-media-panel');
+  const caret = document.getElementById('wk-media-caret');
+  if (!panel) return;
+  const open = panel.style.display === 'none';
+  panel.style.display = open ? '' : 'none';
+  if (caret) caret.textContent = open ? '▴' : '▾';
+}
+
 function _wkRenderMediaChips(groups) {
   const wrap = document.getElementById('wk-media-chips');
   if (!wrap) return;
   const html = [];
+  let totalCnt = 0, selCnt = 0;
   groups.forEach(g => {
     g.rows.forEach(sr => {
+      totalCnt++;
       const on = _wkSelectedMedias.has(sr.name);
+      if (on) selCnt++;
       const esc = sr.name.replace(/'/g, "\\'");
       html.push(`<label class="wk-chip ${on ? 'on' : ''}">
         <input type="checkbox" ${on ? 'checked' : ''} onchange="wkToggleMedia('${esc}', this.checked)">
@@ -8922,6 +8939,15 @@ function _wkRenderMediaChips(groups) {
     });
   });
   wrap.innerHTML = html.join('');
+  const cntEl = document.getElementById('wk-media-count');
+  const btnEl = document.getElementById('wk-media-toggle-btn');
+  if (cntEl) cntEl.textContent = `(${selCnt}/${totalCnt})`;
+  if (btnEl) {
+    const filtered = selCnt < totalCnt;
+    btnEl.style.borderColor = filtered ? '#a5b4fc' : '';
+    btnEl.style.background = filtered ? '#eef2ff' : '';
+    btnEl.style.color = filtered ? '#3730a3' : '#475569';
+  }
 }
 
 function wkToggleMedia(name, checked) {
@@ -9012,6 +9038,7 @@ function wkRender() {
   const byMonth = {};
   const byMediaMonth = {};
   const byMediaMonthOrd = {};
+  const byBrandYear = {};
   const byQ = { 1:{amt:0,qty:0,used:0,days:new Set()}, 2:{amt:0,qty:0,used:0,days:new Set()}, 3:{amt:0,qty:0,used:0,days:new Set()}, 4:{amt:0,qty:0,used:0,days:new Set()} };
   const byMediaQ = {};
   const ensureW = w => byWeek[w] || (byWeek[w] = { amt:0, qty:0, used:0, orders:new Set(), orderers:new Set(), byMedia:{}, byBrand:{} });
@@ -9020,6 +9047,7 @@ function wkRender() {
   const ensureYM = ym => byMonth[ym] || (byMonth[ym] = { amt:0, qty:0, used:0, days:new Set(), orders:new Set() });
   const ensureMM = m => byMediaMonth[m] || (byMediaMonth[m] = {});
   const ensureMMO = m => byMediaMonthOrd[m] || (byMediaMonthOrd[m] = {});
+  const ensureBY = b => byBrandYear[b] || (byBrandYear[b] = { amt:0, qty:0, used:0, byMonth:{} });
   const ensureMQ = m => byMediaQ[m] || (byMediaQ[m] = { 1:0, 2:0, 3:0, 4:0 });
 
   for (let i = 0; i < _wkRows.length; i++) {
@@ -9053,6 +9081,9 @@ function wkRender() {
       const qo = byQ[qNum];
       if (qo) { qo.amt += r.a; qo.qty += r.q; qo.used += r.u ? r.q : 0; qo.days.add(r.d); }
       ensureMQ(mName)[qNum] += r.a;
+      const byo = ensureBY(r.b);
+      byo.amt += r.a; byo.qty += r.q; byo.used += r.u ? r.q : 0;
+      byo.byMonth[ym] = (byo.byMonth[ym] || 0) + r.a;
     }
   }
 
@@ -9504,7 +9535,7 @@ function wkRender() {
       </table>`;
   }
 
-  // ── 4. 브랜드 TOP 5 ──
+  // ── 4. 브랜드 TOP 5 (주간 / 월별 전체 모드 연동) ──
   const topBrands = Object.entries(curW.byBrand)
     .sort((a, b) => b[1].amt - a[1].amt)
     .slice(0, 5);
@@ -9527,20 +9558,48 @@ function wkRender() {
     </tr>`;
   });
 
-  document.getElementById('wk-sub-brand').textContent = topBrands.length ? `1위 ${topBrands[0][0]} (${_wkWon(topBrands[0][1].amt)})` : '';
-  document.getElementById('wk-brand-table').innerHTML = topBrands.length ? `
-    <table class="wk-tbl">
-      <thead>
-        <tr>
-          <th style="min-width:160px;">브랜드</th>
-          <th style="background:#eef2ff; color:#3730a3;">거래금액 (${_wkLabel(baseW, multiYear)})</th>
-          <th>발송 수량</th><th>교환율</th>
-          <th>전주 (WoW)</th><th>전월 동기 (MoM)</th><th>전년 동기 (YoY)</th><th>직전 4주 평균 (AVG)</th>
-          ${recentCols.slice(1, 13).map(w => `<th>${_wkLabel(w, multiYear)}</th>`).join('')}
-        </tr>
-      </thead>
-      <tbody>${brandRowsHtml.join('')}</tbody>
-    </table>` : '<div style="padding:32px; text-align:center; color:#94a3b8;">브랜드 데이터가 없습니다.</div>';
+  if (_wkTableMode === 'month') {
+    const topBrandsM = Object.entries(byBrandYear)
+      .sort((a, b) => b[1].amt - a[1].amt)
+      .slice(0, 5);
+    document.getElementById('wk-sub-brand').textContent = topBrandsM.length ? `${baseYear}년 누적 1위 ${topBrandsM[0][0]} (${_wkWon(topBrandsM[0][1].amt)})` : `${baseYear}년 데이터 없음`;
+    document.getElementById('wk-brand-table').innerHTML = topBrandsM.length ? `
+      <table class="wk-tbl">
+        <thead>
+          <tr>
+            <th style="min-width:160px;">브랜드</th>
+            ${monthThs}
+            <th style="background:#eef2ff; color:#3730a3; border-left:2px solid #cbd5e1;">${baseYear}년 합계</th>
+            <th>발송 수량</th>
+            <th>교환율</th>
+          </tr>
+        </thead>
+        <tbody>
+          ${topBrandsM.map(([bName, bo], idx) => `<tr>
+            <td><span style="display:inline-block; width:20px; height:20px; border-radius:50%; background:${idx === 0 ? '#eef2ff' : '#f1f5f9'}; color:${idx === 0 ? '#4f46e5' : '#475569'}; font-size:11px; font-weight:700; text-align:center; line-height:20px; margin-right:6px;">${idx + 1}</span><strong>${bName}</strong></td>
+            ${months12.map(ym => `<td>${bo.byMonth[ym] ? Math.round(bo.byMonth[ym]).toLocaleString() : '-'}</td>`).join('')}
+            <td style="font-weight:700; color:#3730a3; background:#fafaff; border-left:2px solid #cbd5e1;">${_wkWon(bo.amt)}</td>
+            <td>${bo.qty.toLocaleString()}개</td>
+            <td>${_wkRate(bo.used, bo.qty)}</td>
+          </tr>`).join('')}
+        </tbody>
+      </table>` : `<div style="padding:32px; text-align:center; color:#94a3b8;">${baseYear}년 브랜드 데이터가 없습니다.</div>`;
+  } else {
+    document.getElementById('wk-sub-brand').textContent = topBrands.length ? `1위 ${topBrands[0][0]} (${_wkWon(topBrands[0][1].amt)})` : '';
+    document.getElementById('wk-brand-table').innerHTML = topBrands.length ? `
+      <table class="wk-tbl">
+        <thead>
+          <tr>
+            <th style="min-width:160px;">브랜드</th>
+            <th style="background:#eef2ff; color:#3730a3;">거래금액 (${_wkLabel(baseW, multiYear)})</th>
+            <th>발송 수량</th><th>교환율</th>
+            <th>전주 (WoW)</th><th>전월 동기 (MoM)</th><th>전년 동기 (YoY)</th><th>직전 4주 평균 (AVG)</th>
+            ${recentCols.slice(1, 13).map(w => `<th>${_wkLabel(w, multiYear)}</th>`).join('')}
+          </tr>
+        </thead>
+        <tbody>${brandRowsHtml.join('')}</tbody>
+      </table>` : '<div style="padding:32px; text-align:center; color:#94a3b8;">브랜드 데이터가 없습니다.</div>';
+  }
 
   _wkLastSnap = { baseW, baseYear, shownWeeks, codeToRowName, allowedRowNames, amtExportRows, monthAmtExportRows, ordExportRows, brandExportRows, byWeek, curW, totCmp, qtyCmp, byQ };
   if (_wkDailyWeek) wkRenderDaily(_wkDailyWeek);

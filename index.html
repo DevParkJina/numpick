@@ -1512,8 +1512,14 @@
           <button type="button" data-mode="month" onclick="wkSetTableMode('month')" class="tog-btn off" style="height:30px; padding:0 16px; border-radius:7px; font-size:12.5px; font-weight:600; border:none; background:transparent;">월별 (1~12월)</button>
           <button type="button" data-mode="quarter" onclick="wkSetTableMode('quarter')" class="tog-btn off" style="height:30px; padding:0 16px; border-radius:7px; font-size:12.5px; font-weight:600; border:none; background:transparent;">분기별 (1~4Q)</button>
         </div>
-        <span id="wk-data-info" style="font-size:11.5px; color:#94a3b8;"></span>
+        <div style="display:flex; align-items:center; gap:8px;">
+          <span id="wk-data-info" style="font-size:11.5px; color:#94a3b8;"></span>
+          <button type="button" id="wk-help-btn" class="wk-btn" onclick="wkToggleHelp()" style="padding:3px 10px; font-size:11.5px; font-weight:600; color:#4f46e5; border-color:#c7d2fe; background:#fafaff;">? 집계 기준</button>
+        </div>
       </div>
+
+      <!-- 집계 기준 안내 패널 (기본 접힘 · ? 버튼 클릭 시 펼침) -->
+      <div id="wk-help-panel" style="display:none; margin-top:12px; padding:14px 16px; border-radius:10px; background:#fafaff; border:1px solid #c7d2fe; font-size:12px; color:#334155; line-height:1.65;"></div>
 
       <!-- 2행: 좌측 기준 주차(또는 조회 연도) / 우측 끝 액션 버튼 -->
       <div style="display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:12px; margin-top:12px;">
@@ -8931,6 +8937,52 @@ function wkOnDataReady() {
   wkRender();
 }
 
+function wkToggleHelp() {
+  const panel = document.getElementById('wk-help-panel');
+  const btn = document.getElementById('wk-help-btn');
+  if (!panel) return;
+  const open = panel.style.display === 'none';
+  panel.style.display = open ? '' : 'none';
+  if (btn) btn.style.background = open ? '#eef2ff' : '#fafaff';
+}
+
+function _wkShortRng(monYmd, withYear) {
+  const endYmd = _wkAddDays(monYmd, 6);
+  const [y1, m1, d1] = monYmd.split('-').map(Number);
+  const [, m2, d2] = endYmd.split('-').map(Number);
+  return withYear ? `${String(y1).slice(2)}.${m1}/${d1}~${m2}/${d2}` : `${m1}/${d1}~${m2}/${d2}`;
+}
+
+function _wkUpdateHelpPanel(baseW) {
+  const panel = document.getElementById('wk-help-panel');
+  if (!panel || !baseW) return;
+  const baseRng = _wkShortRng(baseW, true);
+  const wowRng = _wkShortRng(_wkAddDays(baseW, -7), false);
+  const momRng = _wkShortRng(_wkAddDays(baseW, -28), false);
+  const yoyRng = _wkShortRng(_wkAddDays(baseW, -364), true);
+  panel.innerHTML = `
+    <div style="display:flex; align-items:center; justify-content:space-between; margin-bottom:10px;">
+      <span style="font-size:12.5px; font-weight:700; color:#3730a3;">주간보고 집계 · 비교 기준 안내</span>
+      <button type="button" onclick="wkToggleHelp()" style="background:none; border:none; font-size:11.5px; color:#64748b; cursor:pointer;">닫기 ✕</button>
+    </div>
+    <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(280px, 1fr)); gap:12px;">
+      <div style="background:white; border:1px solid #e2e8f0; border-radius:8px; padding:10px 12px;">
+        <div style="font-weight:700; color:#0f172a; margin-bottom:6px;">증감률 비교 기준 <span style="font-weight:500; color:#64748b; font-size:11px;">(현재 기준 주: ${baseRng})</span></div>
+        <div>· <strong>전주</strong>: 바로 지난주 (<strong>${wowRng}</strong>)와 비교</div>
+        <div>· <strong>전월 동기</strong>: 한 달 전 같은 주 (<strong>${momRng}</strong>)와 비교</div>
+        <div>· <strong>전년 동기</strong>: 작년 이맘때 같은 주 (<strong>${yoyRng}</strong>)와 비교 <span style="color:#94a3b8; font-size:11px;">(작년 데이터 없으면 -)</span></div>
+        <div>· <strong>직전 12주 평균</strong>: 기준 주 바로 앞 3개월(12주) 주간 평균과 비교</div>
+      </div>
+      <div style="background:white; border:1px solid #e2e8f0; border-radius:8px; padding:10px 12px;">
+        <div style="font-weight:700; color:#0f172a; margin-bottom:6px;">금액 · 매체 집계 기준</div>
+        <div>· <strong>거래금액</strong>: 정상가 × 수량 기준 (취소 건 · 중복 쿠폰 자동 제외)</div>
+        <div>· <strong>주차 기준</strong>: 발송요청시간 기준 월요일~일요일 1주</div>
+        <div>· <strong>제외 · 합산</strong>: CS용(devnium·md_devnium·tium) 제외 · 우리부고(+자체답례·jsbrothers) 합산</div>
+        <div>· <strong>예외 규칙</strong>: 이음 금액권·상품권은 <strong>이음(RM)</strong> 분리 · 걷쥬 사용일 공란은 발송일로 보정</div>
+      </div>
+    </div>`;
+}
+
 function wkToggleMediaPanel() {
   const panel = document.getElementById('wk-media-panel');
   const caret = document.getElementById('wk-media-caret');
@@ -9302,13 +9354,17 @@ function wkRender() {
   // 전체 동향 요약 표 (주간 모드: 기준 주 -> 4대 증감률 -> 직전 4주 / 분기별은 별도 탭으로 분리)
   const recentCols = [...shownWeeks].reverse();
   const tableWeeks = recentCols.slice(1, 5);
+  const wowRng = _wkShortRng(_wkAddDays(baseW, -7), false);
+  const momRng = _wkShortRng(_wkAddDays(baseW, -28), false);
+  const yoyRng = _wkShortRng(_wkAddDays(baseW, -364), true);
+  const qMark = (tip) => `<span title="${tip}" style="display:inline-flex; align-items:center; justify-content:center; width:14px; height:14px; border-radius:50%; background:#e2e8f0; color:#475569; font-size:10px; font-weight:700; margin-left:3px; vertical-align:middle; cursor:help;">?</span>`;
 
   const wkTh = (w, isBase) => `<th onclick="wkToggleDaily('${w}')" title="클릭하면 이 주의 일자별(월~일) 추이를 펼쳐 봅니다" style="cursor:pointer; text-decoration:underline dotted; ${isBase ? 'background:#eef2ff; color:#3730a3;' : ''}">${_wkLabel(w, multiYear)}</th>`;
   const cmpThs = `
-    <th title="바로 앞 주(1주 전) 대비 증감률" style="cursor:help;">전주 (WoW)</th>
-    <th title="4주 전 같은 주차 대비 증감률" style="cursor:help;">전월 동기 (MoM)</th>
-    <th title="1년 전(52주 전) 같은 시기 대비 증감률 (1년치 데이터 보유 시 표시)" style="cursor:help;">전년 동기 (YoY)</th>
-    <th title="기준 주 바로 앞 12주(약 1분기) 평균 대비 증감률" style="cursor:help;">직전 12주 평균</th>`;
+    <th title="바로 지난주 (${wowRng})와 비교한 증감률" style="cursor:help;">전주${qMark(`바로 지난주 (${wowRng})와 비교`)}</th>
+    <th title="한 달 전 같은 주 (${momRng})와 비교한 증감률" style="cursor:help;">전월 동기${qMark(`한 달 전 같은 주 (${momRng})와 비교`)}</th>
+    <th title="작년 이맘때 같은 주 (${yoyRng})와 비교한 증감률 (작년 데이터 보유 시 표시)" style="cursor:help;">전년 동기${qMark(`작년 이맘때 같은 주 (${yoyRng})와 비교`)}</th>
+    <th title="기준 주 바로 앞 3개월(12주) 주간 평균과 비교한 증감률" style="cursor:help;">직전 12주 평균${qMark('기준 주 바로 앞 3개월(12주) 평균과 비교')}</th>`;
   const qThs = qLabels.map(lbl => `<th>${lbl}</th>`).join('');
   const extraThs = tableWeeks.map((w, i) => `<th onclick="wkToggleDaily('${w}')" title="클릭하면 이 주의 일자별(월~일) 추이를 펼쳐 봅니다" style="cursor:pointer; text-decoration:underline dotted; ${i === 0 ? 'border-left:1.5px solid #e2e8f0;' : ''}">${_wkLabel(w, multiYear)}</th>`).join('');
   const grpHeadRow = (firstLabel) => `
@@ -9390,7 +9446,7 @@ function wkRender() {
     document.getElementById('wk-overview-table').innerHTML = `
       <div style="font-size:11.5px; color:#64748b; margin-bottom:6px;">
         주차 제목이나 차트 막대를 클릭하면 <strong>일자별(월~일) 추이</strong>가 펼쳐집니다 ·
-        <span style="color:#94a3b8;">증감률: 전주(1주 전) / 전월 동기(4주 전) / 전년 동기(52주 전) / 직전 12주 평균(분기 평균)</span>
+        <span style="color:#94a3b8;">전주(지난주 ${wowRng}) / 전월 동기(한 달 전 ${momRng}) / 전년 동기(작년 이맘때 ${yoyRng}) / 직전 12주 평균(앞 3개월 평균)</span>
       </div>
       <table class="wk-tbl">
         <thead>${grpHeadRow('구분 (전체)')}</thead>
@@ -9777,7 +9833,7 @@ function wkRender() {
             <th style="min-width:160px;">브랜드</th>
             <th style="background:#eef2ff; color:#3730a3;">거래금액 (${_wkLabel(baseW, multiYear)})</th>
             <th>발송 수량</th><th>교환율</th>
-            <th>전주 (WoW)</th><th>전월 동기 (MoM)</th><th>전년 동기 (YoY)</th><th>직전 12주 평균</th>
+            <th>전주${qMark(`바로 지난주 (${wowRng})와 비교`)}</th><th>전월 동기${qMark(`한 달 전 같은 주 (${momRng})와 비교`)}</th><th>전년 동기${qMark(`작년 이맘때 같은 주 (${yoyRng})와 비교`)}</th><th>직전 12주 평균${qMark('바로 앞 3개월(12주) 평균과 비교')}</th>
             ${recentCols.slice(1, 13).map(w => `<th>${_wkLabel(w, multiYear)}</th>`).join('')}
           </tr>
         </thead>
@@ -9786,6 +9842,7 @@ function wkRender() {
   }
 
   _wkLastSnap = { baseW, baseYear, shownWeeks, codeToRowName, allowedRowNames, amtExportRows, monthAmtExportRows, ordExportRows, brandExportRows, byWeek, curW: ovCurW, totCmp: ovTotCmp, qtyCmp: ovQtyCmp, byQ };
+  _wkUpdateHelpPanel(baseW);
   _wkBindSortableTables();
   if (_wkDailyWeek) wkRenderDaily(_wkDailyWeek);
 }
